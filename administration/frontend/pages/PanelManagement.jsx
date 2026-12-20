@@ -44,6 +44,15 @@ function formatDate(val) {
   return str
 }
 
+function formatAvailabilityDate(val) {
+  return new Intl.DateTimeFormat(undefined, {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(val))
+}
+
 export default function PanelManagement() {
   const [activeTab, setActiveTab] = useState('terms') // 'terms' | 'positions' | 'teams' | 'certificates'
 
@@ -858,6 +867,9 @@ export default function PanelManagement() {
                         const nextStatusMap = { PENDING: 'ISSUED', ISSUED: 'AVAILABLE', AVAILABLE: 'DELIVERED' }
                         const nextStatus = nextStatusMap[cert.status]
                         const statusVariantMap = { PENDING: 'warning', ISSUED: 'info', AVAILABLE: 'success', DELIVERED: 'neutral' }
+                        const availableAt = cert.available_at
+                          ? formatAvailabilityDate(cert.available_at)
+                          : null
 
                         return (
                           <div
@@ -874,9 +886,16 @@ export default function PanelManagement() {
                             </div>
 
                             <div className="flex items-center gap-3 shrink-0">
-                              <Badge variant={statusVariantMap[cert.status] ?? 'neutral'}>
-                                {cert.status}
-                              </Badge>
+                              <div className="flex items-center gap-2">
+                                <Badge variant={statusVariantMap[cert.status] ?? 'neutral'}>
+                                  {cert.status}
+                                </Badge>
+                                {availableAt && (
+                                  <span className="text-xs text-muted">
+                                    Available {availableAt}
+                                  </span>
+                                )}
+                              </div>
 
                               {nextStatus && (
                                 <button

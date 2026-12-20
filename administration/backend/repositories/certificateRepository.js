@@ -161,6 +161,11 @@ export async function findMembershipsWithoutCertificateByTerm(termId) {
     LEFT JOIN adm_teams tm  ON tm.team_id       = pm.team_id
     WHERE pm.panel_term_id = $1
       AND pm.status <> 'VOID'
+      AND (
+        pt.end_date <= CURRENT_DATE
+        OR pt.status IN ('ARCHIVED', 'COMPLETED')
+        OR pm.status = 'ENDED'
+      )
       AND NOT EXISTS (
         SELECT 1
         FROM adm_member_certificates mc

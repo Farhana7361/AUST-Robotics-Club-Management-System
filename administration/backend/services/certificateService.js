@@ -136,11 +136,20 @@ export async function createCertificate(payload) {
     throw err
   }
 
-  // 3. Eligibility check: VOID memberships do not receive certificates
-  if (membership.status === 'VOID') {
-    const err = new Error(
-      `Cannot create a certificate for a VOID membership. Only ACTIVE or ENDED memberships are eligible.`
-    )
+  // 3. Certificates are eligible only after the term ends or the membership ends.
+  const today = new Date().toISOString().slice(0, 10)
+  const termHasEnded =
+    membership.term_end_date <= today ||
+    ['ARCHIVED', 'COMPLETED'].includes(membership.term_status)
+  const eligible =
+    membership.status !== 'VOID' &&
+    (termHasEnded || membership.status === 'ENDED')
+
+  if (!eligible) {
+    const message = membership.status === 'VOID'
+      ? 'Cannot create a certificate for a VOID membership.'
+      : 'The panel term has not ended yet. Certificates can be created after the term ends or the membership is ended.'
+    const err = new Error(message)
     err.status = 422
     throw err
   }
