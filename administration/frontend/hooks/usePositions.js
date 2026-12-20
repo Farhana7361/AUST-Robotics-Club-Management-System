@@ -23,8 +23,6 @@ export function usePositions() {
   const [actionLoading, setActionLoading] = useState(false)
 
   const fetchPositions = useCallback(async () => {
-    setLoading(true)
-    setError(null)
     try {
       const response = await panelApi.getPositions()
       setPositions(response?.data || [])
@@ -36,8 +34,23 @@ export function usePositions() {
   }, [])
 
   useEffect(() => {
-    fetchPositions()
-  }, [fetchPositions])
+    let active = true
+
+    panelApi.getPositions()
+      .then((response) => {
+        if (active) setPositions(response?.data || [])
+      })
+      .catch((err) => {
+        if (active) setError(extractError(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const createPosition = async (payload) => {
     setActionLoading(true)

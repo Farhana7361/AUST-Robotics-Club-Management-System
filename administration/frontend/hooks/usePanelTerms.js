@@ -23,8 +23,6 @@ export function usePanelTerms() {
   const [actionLoading, setActionLoading] = useState(false)
 
   const fetchTerms = useCallback(async () => {
-    setLoading(true)
-    setError(null)
     try {
       const response = await panelApi.getTerms()
       setTerms(response?.data || [])
@@ -36,8 +34,23 @@ export function usePanelTerms() {
   }, [])
 
   useEffect(() => {
-    fetchTerms()
-  }, [fetchTerms])
+    let active = true
+
+    panelApi.getTerms()
+      .then((response) => {
+        if (active) setTerms(response?.data || [])
+      })
+      .catch((err) => {
+        if (active) setError(extractError(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const createTerm = async (payload) => {
     setActionLoading(true)

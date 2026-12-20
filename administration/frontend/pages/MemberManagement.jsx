@@ -5,7 +5,6 @@ import {
   History,
   UserPlus,
   Calendar,
-  Layers,
   Briefcase,
   Clock,
   CheckCircle2,
@@ -14,10 +13,7 @@ import {
   ArrowRight,
   ShieldCheck,
   Building2,
-  Filter,
   Award,
-  Download,
-  ChevronRight,
 } from 'lucide-react'
 
 import Badge from '../../../shared-features/frontend/components/Badge.jsx'
@@ -42,8 +38,8 @@ export default function MemberManagement() {
 
   // Task 4 hooks for lookup data
   const { terms, loading: termsLoading } = usePanelTerms()
-  const { positions, loading: positionsLoading } = usePositions()
-  const { teams, loading: teamsLoading } = useTeams()
+  const { positions } = usePositions()
+  const { teams } = useTeams()
 
   // Task 5 membership hook
   const {
@@ -78,6 +74,10 @@ export default function MemberManagement() {
   // Selected filters
   const [selectedTermId, setSelectedTermId] = useState('')
   const [selectedMemberId, setSelectedMemberId] = useState('')
+  const defaultTerm = terms.find((term) => term.status === 'ACTIVE') || terms[0]
+  const effectiveSelectedTermId = selectedTermId || (
+    defaultTerm ? String(defaultTerm.panel_term_id) : ''
+  )
 
   // Modals state
   const [assignModalOpen, setAssignModalOpen] = useState(false)
@@ -110,20 +110,12 @@ export default function MemberManagement() {
     loadMembers()
   }, [loadMembers])
 
-  // Select first active/planned term by default once terms are loaded
-  useEffect(() => {
-    if (terms.length > 0 && !selectedTermId) {
-      const activeTerm = terms.find((t) => t.status === 'ACTIVE') || terms[0]
-      setSelectedTermId(String(activeTerm.panel_term_id))
-    }
-  }, [terms, selectedTermId])
-
   // Fetch roster when selected term changes
   useEffect(() => {
-    if (selectedTermId) {
-      loadRoster(selectedTermId)
+    if (effectiveSelectedTermId) {
+      loadRoster(effectiveSelectedTermId)
     }
-  }, [selectedTermId, loadRoster])
+  }, [effectiveSelectedTermId, loadRoster])
 
   // Fetch member history when selected member changes
   useEffect(() => {
@@ -137,8 +129,8 @@ export default function MemberManagement() {
 
   // Current active term object
   const currentTerm = useMemo(() => {
-    return terms.find((t) => String(t.panel_term_id) === String(selectedTermId))
-  }, [terms, selectedTermId])
+    return terms.find((t) => String(t.panel_term_id) === effectiveSelectedTermId)
+  }, [terms, effectiveSelectedTermId])
 
   // Filter active positions and teams for assignment dropdown
   const activePositions = useMemo(() => {
@@ -153,7 +145,7 @@ export default function MemberManagement() {
 
   const openAssignModal = () => {
     setAssignForm({
-      panel_term_id: selectedTermId || (terms[0]?.panel_term_id ? String(terms[0].panel_term_id) : ''),
+      panel_term_id: effectiveSelectedTermId,
       member_id: selectedMemberId || (members[0]?.member_id ? String(members[0].member_id) : ''),
       position_id: activePositions[0]?.position_id ? String(activePositions[0].position_id) : '',
       team_id: '',
@@ -200,7 +192,7 @@ export default function MemberManagement() {
       setSuccessMessage('Member successfully appointed to panel.')
       setTimeout(() => setSuccessMessage(null), 4000)
       // Refresh current view
-      if (selectedTermId) loadRoster(selectedTermId)
+      if (effectiveSelectedTermId) loadRoster(effectiveSelectedTermId)
       if (selectedMemberId && String(selectedMemberId) === String(payload.member_id)) {
         loadMemberHistory(selectedMemberId)
       }
@@ -233,7 +225,7 @@ export default function MemberManagement() {
       setEndModalOpen(false)
       setSuccessMessage('Panel appointment successfully concluded. Historical record preserved.')
       setTimeout(() => setSuccessMessage(null), 4000)
-      if (selectedTermId) loadRoster(selectedTermId)
+      if (effectiveSelectedTermId) loadRoster(effectiveSelectedTermId)
       if (selectedMemberId) loadMemberHistory(selectedMemberId)
     } else {
       setEndFormError(res.error)
@@ -478,7 +470,7 @@ export default function MemberManagement() {
                 ) : (
                   <select
                     id="term_select"
-                    value={selectedTermId}
+                    value={effectiveSelectedTermId}
                     onChange={(e) => setSelectedTermId(e.target.value)}
                     className="mt-0.5 rounded-sm border border-edge bg-surface-2 px-3 py-1 text-sm font-semibold text-ink focus:border-brand-500 focus:outline-none"
                   >

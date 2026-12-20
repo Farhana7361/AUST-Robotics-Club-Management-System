@@ -23,8 +23,6 @@ export function useTeams() {
   const [actionLoading, setActionLoading] = useState(false)
 
   const fetchTeams = useCallback(async () => {
-    setLoading(true)
-    setError(null)
     try {
       const response = await panelApi.getTeams()
       setTeams(response?.data || [])
@@ -36,8 +34,23 @@ export function useTeams() {
   }, [])
 
   useEffect(() => {
-    fetchTeams()
-  }, [fetchTeams])
+    let active = true
+
+    panelApi.getTeams()
+      .then((response) => {
+        if (active) setTeams(response?.data || [])
+      })
+      .catch((err) => {
+        if (active) setError(extractError(err))
+      })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
 
   const createTeam = async (payload) => {
     setActionLoading(true)

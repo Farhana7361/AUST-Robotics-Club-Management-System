@@ -134,21 +134,17 @@ export default function PanelManagement() {
   // Selected term for certificates tab
   const [certTermId, setCertTermId] = useState('')
   const [certSuccessMsg, setCertSuccessMsg] = useState(null)
+  const defaultCertTerm = terms.find((term) => term.status === 'ACTIVE') || terms[0]
+  const effectiveCertTermId = certTermId || (
+    defaultCertTerm ? String(defaultCertTerm.panel_term_id) : ''
+  )
 
   // Load certificates when tab is active and term is selected
   useEffect(() => {
-    if (activeTab === 'certificates' && certTermId) {
-      loadCertsByTerm(certTermId)
+    if (activeTab === 'certificates' && effectiveCertTermId) {
+      loadCertsByTerm(effectiveCertTermId)
     }
-  }, [activeTab, certTermId, loadCertsByTerm])
-
-  // Auto-select the first term when switching to certificates tab
-  useEffect(() => {
-    if (activeTab === 'certificates' && !certTermId && terms.length > 0) {
-      const activeTerm = terms.find((t) => t.status === 'ACTIVE') || terms[0]
-      setCertTermId(String(activeTerm.panel_term_id))
-    }
-  }, [activeTab, terms, certTermId])
+  }, [activeTab, effectiveCertTermId, loadCertsByTerm])
 
   const dismissError = () => {
     clearTermsError()
@@ -162,7 +158,7 @@ export default function PanelManagement() {
     if (res.success) {
       setCertSuccessMsg('Certificate record created successfully.')
       setTimeout(() => setCertSuccessMsg(null), 4000)
-      loadCertsByTerm(certTermId)
+      loadCertsByTerm(effectiveCertTermId)
     }
   }
 
@@ -171,7 +167,7 @@ export default function PanelManagement() {
     if (res.success) {
       setCertSuccessMsg(`Certificate status updated to ${newStatus}.`)
       setTimeout(() => setCertSuccessMsg(null), 4000)
-      loadCertsByTerm(certTermId)
+      loadCertsByTerm(effectiveCertTermId)
     }
   }
 
@@ -798,7 +794,7 @@ export default function PanelManagement() {
                   ) : (
                     <select
                       id="cert_term_select"
-                      value={certTermId}
+                      value={effectiveCertTermId}
                       onChange={(e) => setCertTermId(e.target.value)}
                       className="mt-0.5 rounded-sm border border-edge bg-surface-2 px-3 py-1 text-sm font-semibold text-ink focus:border-brand-500 focus:outline-none"
                     >
@@ -831,7 +827,7 @@ export default function PanelManagement() {
 
             {termCertLoading ? (
               <Loader label="Loading certificate records for this term..." />
-            ) : !certTermId ? (
+            ) : !effectiveCertTermId ? (
               <div className="rounded-lg border border-dashed border-edge p-12 text-center">
                 <Award size={36} className="mx-auto text-faint mb-3" />
                 <p className="text-base font-medium text-ink">Select a Panel Term</p>

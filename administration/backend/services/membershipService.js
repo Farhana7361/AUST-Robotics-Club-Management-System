@@ -23,8 +23,15 @@ export async function assignMember(payload) {
 
   const { panel_term_id, member_id, position_id, team_id, appointed_at, status, notes } = payload
 
+  const [term, member, position, team, existingActive] = await Promise.all([
+    panelTermRepo.findById(panel_term_id),
+    membershipRepo.findMemberById(member_id),
+    positionRepo.findById(position_id),
+    team_id ? teamRepo.findById(team_id) : null,
+    membershipRepo.findActiveMembershipForMemberInTerm(member_id, panel_term_id),
+  ])
+
   // 1. Verify Panel Term exists and is not ARCHIVED
-  const term = await panelTermRepo.findById(panel_term_id)
   if (!term) {
     const err = new Error(`Panel term with ID ${panel_term_id} does not exist.`)
     err.status = 404
@@ -37,7 +44,6 @@ export async function assignMember(payload) {
   }
 
   // 2. Verify Member exists in core_members and is ACTIVE
-  const member = await membershipRepo.findMemberById(member_id)
   if (!member) {
     const err = new Error(`Official club member with ID ${member_id} does not exist.`)
     err.status = 404
@@ -50,7 +56,6 @@ export async function assignMember(payload) {
   }
 
   // 3. Verify Position exists and is ACTIVE
-  const position = await positionRepo.findById(position_id)
   if (!position) {
     const err = new Error(`Position with ID ${position_id} does not exist.`)
     err.status = 404
@@ -64,7 +69,6 @@ export async function assignMember(payload) {
 
   // 4. Verify Team (if provided) exists and is ACTIVE
   if (team_id) {
-    const team = await teamRepo.findById(team_id)
     if (!team) {
       const err = new Error(`Team with ID ${team_id} does not exist.`)
       err.status = 404
@@ -78,7 +82,6 @@ export async function assignMember(payload) {
   }
 
   // 5. Enforce single active position per member per panel term
-  const existingActive = await membershipRepo.findActiveMembershipForMemberInTerm(member_id, panel_term_id)
   if (existingActive) {
     const err = new Error(
       `Member "${member.member_name}" already holds an active position in this panel term. Conclude their current appointment before assigning a new role.`
@@ -116,13 +119,17 @@ export async function assignMember(payload) {
  * @param {boolean} [includeVoid=false]
  */
 export async function getMembershipsByTerm(termId, includeVoid = false) {
-  const term = await panelTermRepo.findById(termId)
+  const [term, memberships] = await Promise.all([
+    panelTermRepo.findById(termId),
+    membershipRepo.findByTermId(termId, includeVoid),
+  ])
+
   if (!term) {
     const err = new Error(`Panel term with ID ${termId} not found.`)
     err.status = 404
     throw err
   }
-  return await membershipRepo.findByTermId(termId, includeVoid)
+  return memberships
 }
 
 /**
@@ -130,13 +137,16 @@ export async function getMembershipsByTerm(termId, includeVoid = false) {
  * @param {number|string} memberId
  */
 export async function getHistoryByMember(memberId) {
-  const member = await membershipRepo.findMemberById(memberId)
+  const [member, history] = await Promise.all([
+    membershipRepo.findMemberById(memberId),
+    membershipRepo.findByMemberId(memberId),
+  ])
+
   if (!member) {
     const err = new Error(`Official club member with ID ${memberId} not found.`)
     err.status = 404
     throw err
   }
-  const history = await membershipRepo.findByMemberId(memberId)
   return {
     member,
     history,

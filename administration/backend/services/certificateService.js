@@ -62,17 +62,17 @@ export async function getCertificateById(id) {
  * @param {number|string} termId
  */
 export async function getCertificatesByTerm(termId) {
-  const term = await panelTermRepo.findById(termId)
+  const [term, issued, withoutCertificate] = await Promise.all([
+    panelTermRepo.findById(termId),
+    certRepo.findByTermId(termId),
+    certRepo.findMembershipsWithoutCertificateByTerm(termId),
+  ])
+
   if (!term) {
     const err = new Error(`Panel term with ID ${termId} not found.`)
     err.status = 404
     throw err
   }
-
-  const [issued, withoutCertificate] = await Promise.all([
-    certRepo.findByTermId(termId),
-    certRepo.findMembershipsWithoutCertificateByTerm(termId),
-  ])
 
   return {
     term,
@@ -86,15 +86,17 @@ export async function getCertificatesByTerm(termId) {
  * @param {number|string} memberId
  */
 export async function getCertificatesByMember(memberId) {
-  // Verify member exists via membershipRepo (reusing Task 5 helper)
-  const member = await membershipRepo.findMemberById(memberId)
+  const [member, certificates] = await Promise.all([
+    membershipRepo.findMemberById(memberId),
+    certRepo.findByMemberId(memberId),
+  ])
+
   if (!member) {
     const err = new Error(`Official club member with ID ${memberId} not found.`)
     err.status = 404
     throw err
   }
 
-  const certificates = await certRepo.findByMemberId(memberId)
   return { member, certificates }
 }
 
@@ -123,7 +125,11 @@ export async function createCertificate(payload) {
 
   // 2. Look up the LIVE membership using the Task 5 repository function.
   //    This gives us the full join (member name, position, team, term).
-  const membership = await membershipRepo.findById(membershipId)
+  const [membership, existing] = await Promise.all([
+    membershipRepo.findById(membershipId),
+    certRepo.findByMembershipId(membershipId),
+  ])
+
   if (!membership) {
     const err = new Error(`Panel membership with ID ${membershipId} does not exist.`)
     err.status = 404
@@ -141,7 +147,6 @@ export async function createCertificate(payload) {
 
   // 4. Check for duplicate (one certificate per membership is enforced at DB level
   //    by uk_adm_member_certificates_membership, but we give a friendly 409 first)
-  const existing = await certRepo.findByMembershipId(membershipId)
   if (existing) {
     const err = new Error(
       `A certificate record already exists for this panel membership ` +
