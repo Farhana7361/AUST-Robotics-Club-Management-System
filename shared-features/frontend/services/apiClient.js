@@ -1,10 +1,10 @@
-const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 async function request(path, options = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     credentials: 'include',
     ...options,
-    headers: { 'Content-Type': 'application/json', ...options.headers },
+    headers: { 'X-Club-Request':'1', 'Content-Type': 'application/json', ...options.headers },
   })
 
   if (!response.ok) {
