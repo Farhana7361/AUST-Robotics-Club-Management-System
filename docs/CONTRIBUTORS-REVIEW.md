@@ -44,3 +44,7 @@ The inline flex layout and spacing in shared-features/frontend/components/Button
 ### aurnabsleeps — Event management
 
 The registration form builder, options, validation and answer snapshots come from #9. Event editing, sessions, staffing and attendance draw on #10. Certificate eligibility and record management draw on #11. The integrated routes add authorization and participant ownership. [Original commit](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/d425b545894f172aace1083a65dba0e4dcc3674f)
+
+### Farhana7361 — Panel administration and validation
+
+Panel terms, positions, teams, memberships, member history and certificate records draw on #2. The calendar and partial update checks, membership validation, key validation and regression tests draw on acaf729 in #16. The integrated authentication and routing remain in place. [Original commit](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/acaf7297f86d746834c9a40d6b2cbe00df09c0a7)
