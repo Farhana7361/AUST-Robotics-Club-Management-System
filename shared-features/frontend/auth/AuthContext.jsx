@@ -1,65 +1,92 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
+import authApi from '../services/authApi.js'
+import { setUnauthorizedHandler } from '../services/apiClient.js'
 
 const AuthContext = createContext(null)
 
-const STORAGE_KEY = 'austrc.auth.session'
-
-function readStoredSession() {
-  try {
-    const stored = window.sessionStorage.getItem(STORAGE_KEY)
-    return stored ? JSON.parse(stored) : null
-  } catch {
-    window.sessionStorage.removeItem(STORAGE_KEY)
-    return null
-  }
-}
-
 /**
- * TEMPORARY FRONTEND-ONLY AUTHENTICATION.
- *
- * This provider does NOT authenticate anyone. It exists so the application
- * shell, routing and navigation can be built and handed over.
- *
- * TODO(backend-auth): replace `login` with a real call to the shared auth API
- * (core_users -> password verify -> core_user_roles -> core_roles ->
- * core_role_permissions -> core_permissions) and store the returned session.
- * The route guard is UX only; every protected API must enforce authentication
- * and permissions on the backend.
+ * Real backend-backed authentication provider.
+ * Uses HTTP-only session cookie verified against core_users, core_user_roles,
+ * core_roles, core_role_permissions, and core_permissions.
  */
 export function AuthProvider({ children }) {
-  // Restored synchronously so a refresh never flashes the login screen.
-  const [user, setUser] = useState(readStoredSession)
+  const [user, setUser] = useState(null)
+  const [initializing, setInitializing] = useState(true)
 
-  const login = useCallback(async ({ email }) => {
-    // Simulated latency so loading states are exercised during handover.
-    await new Promise((resolve) => setTimeout(resolve, 550))
-
-    const nextUser = {
-      email,
-      fullName: email.split('@')[0].replace(/[._-]+/g, ' '),
-      // No roles/permissions are asserted here on purpose — the backend owns those.
-      permissions: [],
+  const refreshUser = useCallback(async () => {
+    try {
+      const res = await authApi.me()
+      const nextUser = res?.data?.user ?? null
+      setUser(nextUser)
+      return nextUser
+    } catch {
+      setUser(null)
+      return null
     }
+  }, [])
 
-    window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify(nextUser))
+  useEffect(() => {
+    let active = true
+    authApi
+      .me()
+      .then((res) => {
+        if (active) setUser(res?.data?.user ?? null)
+      })
+      .catch(() => {
+        if (active) setUser(null)
+      })
+      .finally(() => {
+        if (active) setInitializing(false)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null)
+    })
+    return () => setUnauthorizedHandler(null)
+  }, [])
+
+  const login = useCallback(async ({ email, password }) => {
+    const res = await authApi.login({ email, password })
+    const nextUser = res?.data?.user ?? null
     setUser(nextUser)
     return nextUser
   }, [])
 
-  const logout = useCallback(() => {
-    window.sessionStorage.removeItem(STORAGE_KEY)
-    setUser(null)
+  const register = useCallback(async ({ email, password, full_name, phone }) => {
+    const res = await authApi.register({ email, password, full_name, phone })
+    const nextUser = res?.data?.user ?? null
+    setUser(nextUser)
+    return nextUser
+  }, [])
+
+  const logout = useCallback(async () => {
+    try {
+      await authApi.logout()
+    } catch {
+      // Clear client state even if network fails
+    } finally {
+      setUser(null)
+    }
   }, [])
 
   const value = useMemo(
     () => ({
       user,
-      initializing: false,
+      initializing,
       isAuthenticated: Boolean(user),
       login,
+      register,
       logout,
+      refreshUser,
+      setUser,
     }),
-    [user, login, logout],
+    [user, initializing, login, register, logout, refreshUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

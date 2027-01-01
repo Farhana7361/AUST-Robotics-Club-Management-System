@@ -304,3 +304,21 @@ export async function updateStatus(id, newStatus) {
   if (result.rowCount === 0) return null
   return _findById(result.rows[0].member_certificate_id)
 }
+
+/**
+ * Link a generated Shared/Core document back to adm_member_certificates.
+ * Called after Shared/Core documentService.generateDocument succeeds.
+ */
+export async function linkGeneratedDocument(id, { document_template_id = null, generated_document_id }) {
+  const sql = `
+    UPDATE adm_member_certificates
+    SET
+      document_template_id = $1,
+      generated_document_id = $2
+    WHERE member_certificate_id = $3
+    RETURNING member_certificate_id
+  `
+  const result = await query(sql, [document_template_id, generated_document_id, id])
+  if (result.rowCount === 0) return null
+  return _findById(result.rows[0].member_certificate_id)
+}

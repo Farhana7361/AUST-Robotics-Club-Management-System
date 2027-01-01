@@ -6,6 +6,7 @@ import Landing from '../pages/Landing.jsx'
 import Login from '../../shared-features/frontend/auth/Login.jsx'
 import ProtectedRoute from '../../shared-features/frontend/auth/ProtectedRoute.jsx'
 import Loader from '../../shared-features/frontend/components/Loader.jsx'
+import sharedRoutes from '../../shared-features/frontend/routes/sharedRoutes.jsx'
 import eventRoutes from '../../event-management/frontend/routes/eventRoutes.jsx'
 import administrationRoutes from '../../administration/frontend/routes/administrationRoutes.jsx'
 
@@ -32,6 +33,7 @@ function AppRoutes() {
               </Suspense>
             }
           />
+          {sharedRoutes}
           {eventRoutes}
           {administrationRoutes}
         </Route>

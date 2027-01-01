@@ -25,6 +25,8 @@ import * as certRepo from '../repositories/certificateRepository.js'
 import * as membershipRepo from '../repositories/membershipRepository.js'
 import * as panelTermRepo from '../repositories/panelTermRepository.js'
 import { validateCreate, validateUpdateStatus } from '../validators/certificateValidator.js'
+import { generateDocument as generateSharedDocument } from '../../../shared-features/backend/documents/documentService.js'
+import { logAudit } from '../../../shared-features/backend/audit/auditService.js'
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -233,4 +235,57 @@ export async function updateCertificateStatus(id, payload) {
   }
 
   return updated
+}
+
+/**
+ * Generate a PDF certificate using the Shared/Core document pipeline and link
+ * the resulting infra_generated_documents record to adm_member_certificates.
+ */
+export async function generateCertificateDocument(id, { req = null, document_template_id = null } = {}) {
+  const cert = await getCertificateById(id)
+
+  const roleLine = cert.team_snapshot
+    ? `in recognition of dedicated service as ${cert.position_snapshot} (${cert.team_snapshot})`
+    : `in recognition of dedicated service as ${cert.position_snapshot}`
+
+  const generated = await generateSharedDocument(
+    {
+      document_template_id,
+      source_module: 'ADMINISTRATION',
+      source_entity_type: 'adm_member_certificates',
+      source_entity_id: cert.member_certificate_id,
+      document_type: 'EXECUTIVE_CERTIFICATE',
+      title: 'Certificate of Appreciation',
+      subtitle: 'AUST Robotics Club — Executive Panel',
+      recipient_name: cert.member_name_snapshot,
+      body_lines: [
+        roleLine,
+        `during the Executive Panel term: ${cert.term_snapshot}.`,
+      ],
+      certificate_number: cert.certificate_number,
+      issued_date: cert.snapshot_date,
+      file_name: `${cert.certificate_number}.pdf`,
+    },
+    { req },
+  )
+
+  const updatedCert = await certRepo.linkGeneratedDocument(cert.member_certificate_id, {
+    document_template_id: generated.document_template_id,
+    generated_document_id: generated.generated_document_id,
+  })
+
+  await logAudit({
+    req,
+    moduleName: 'ADMINISTRATION',
+    entityType: 'adm_member_certificates',
+    entityId: cert.member_certificate_id,
+    action: 'CERTIFICATE_DOCUMENT_GENERATE',
+    newValues: {
+      certificate_number: cert.certificate_number,
+      generated_document_id: generated.generated_document_id,
+      file_id: generated.file_id,
+    },
+  })
+
+  return { certificate: updatedCert, document: generated }
 }

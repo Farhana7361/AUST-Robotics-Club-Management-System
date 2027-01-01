@@ -26,10 +26,12 @@ function FieldError({ id, children }) {
 }
 
 function Login() {
-  const { login } = useAuth()
+  const { login, register } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
+  const [mode, setMode] = useState('login')
+  const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -38,15 +40,19 @@ function Login() {
   const [submitting, setSubmitting] = useState(false)
 
   const redirectTo = location.state?.from || '/dashboard'
+  const isRegister = mode === 'register'
 
   function validate() {
     const next = {}
     const trimmed = email.trim().toLowerCase()
 
+    if (isRegister && !fullName.trim()) next.fullName = 'Full name is required.'
+
     if (!trimmed) next.email = 'Email is required.'
     else if (!EMAIL_PATTERN.test(trimmed)) next.email = 'Enter a valid email address.'
 
     if (!password) next.password = 'Password is required.'
+    else if (isRegister && password.length < 8) next.password = 'Password must be at least 8 characters.'
 
     setErrors(next)
     return Object.keys(next).length === 0
@@ -60,10 +66,15 @@ function Login() {
 
     setSubmitting(true)
     try {
-      await login({ email: email.trim().toLowerCase(), password })
+      const normalizedEmail = email.trim().toLowerCase()
+      if (isRegister) {
+        await register({ full_name: fullName.trim(), email: normalizedEmail, password })
+      } else {
+        await login({ email: normalizedEmail, password })
+      }
       navigate(redirectTo, { replace: true })
-    } catch {
-      setFormError('Unable to sign in right now. Please try again.')
+    } catch (err) {
+      setFormError(err?.message || 'Unable to authenticate right now. Please try again.')
     } finally {
       setSubmitting(false)
     }
@@ -71,7 +82,6 @@ function Login() {
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.05fr_1fr]">
-      {/* Branding panel — desktop only */}
       <aside className="relative hidden flex-col justify-between overflow-hidden border-r border-edge-subtle bg-surface-2 bg-linear-160 from-surface-2 to-deep p-12 lg:flex">
         <div className="grid-layer" aria-hidden="true" />
         <div
@@ -99,7 +109,6 @@ function Login() {
         </ul>
       </aside>
 
-      {/* Form panel */}
       <section className="grid place-items-center px-5 py-8">
         <div className="w-full max-w-[26rem] animate-rise">
           <div className="mb-8 flex justify-center lg:hidden">
@@ -109,8 +118,12 @@ function Login() {
           <span className="font-mono text-xs uppercase tracking-[0.16em] text-brand-400">
             AUSTRC Management System
           </span>
-          <h2 className="mb-2 mt-4 text-3xl">Sign in</h2>
-          <p className="mb-8 text-muted">Enter your credentials to access the platform.</p>
+          <h2 className="mb-2 mt-4 text-3xl">{isRegister ? 'Create account' : 'Sign in'}</h2>
+          <p className="mb-8 text-muted">
+            {isRegister
+              ? 'Register a system account. An administrator assigns elevated roles.'
+              : 'Enter your credentials to access the platform.'}
+          </p>
 
           <form className="flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
             {formError && (
@@ -120,6 +133,27 @@ function Login() {
               >
                 <AlertCircle size={18} strokeWidth={1.8} aria-hidden="true" />
                 {formError}
+              </div>
+            )}
+
+            {isRegister && (
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-medium text-muted" htmlFor="login-fullname">
+                  Full name
+                </label>
+                <input
+                  id="login-fullname"
+                  className={inputClass}
+                  type="text"
+                  name="full_name"
+                  autoComplete="name"
+                  placeholder="Your full name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  aria-invalid={Boolean(errors.fullName)}
+                  disabled={submitting}
+                />
+                {errors.fullName && <FieldError id="login-fullname-error">{errors.fullName}</FieldError>}
               </div>
             )}
 
@@ -153,7 +187,7 @@ function Login() {
                   className={`${inputClass} pr-13`}
                   type={showPassword ? 'text' : 'password'}
                   name="password"
-                  autoComplete="current-password"
+                  autoComplete={isRegister ? 'new-password' : 'current-password'}
                   placeholder="Enter your password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
@@ -177,13 +211,25 @@ function Login() {
             </div>
 
             <Button type="submit" size="lg" block loading={submitting}>
-              {submitting ? 'Signing in' : 'Sign in'}
+              {isRegister
+                ? (submitting ? 'Creating account' : 'Create account')
+                : (submitting ? 'Signing in' : 'Sign in')}
             </Button>
           </form>
 
-          <p className="mt-6 rounded-sm border border-dashed border-edge bg-surface-1 px-4 py-3 text-xs leading-relaxed text-subtle">
-            Demonstration access only — credentials are not yet verified against the AUSTRC user
-            directory. Backend authentication is pending implementation.
+          <p className="mt-6 text-center text-sm text-subtle">
+            {isRegister ? 'Already have an account? ' : "Don't have an account? "}
+            <button
+              type="button"
+              className="font-medium text-brand-400 hover:underline"
+              onClick={() => {
+                setMode(isRegister ? 'login' : 'register')
+                setErrors({})
+                setFormError('')
+              }}
+            >
+              {isRegister ? 'Sign in' : 'Register'}
+            </button>
           </p>
 
           <Link

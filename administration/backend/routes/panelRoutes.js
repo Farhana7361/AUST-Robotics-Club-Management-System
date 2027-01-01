@@ -1,41 +1,36 @@
 import { Router } from 'express'
+import { requireAuth } from '../../../shared-features/backend/auth/authMiddleware.js'
+import { requirePermission } from '../../../shared-features/backend/permissions/rbacMiddleware.js'
 import * as panelTermController from '../controllers/panelTermController.js'
 import * as positionController from '../controllers/positionController.js'
 import * as teamController from '../controllers/teamController.js'
 
 const router = Router()
 
+const canManagePanels = [requireAuth, requirePermission('admin.panels.manage')]
+
 // ── Panel Terms ─────────────────────────────────────────────────────────────
 router.get('/panel-terms', panelTermController.getAll)
 router.get('/panel-terms/:id', panelTermController.getById)
 
-// TODO: RBAC - protect with auth & role middleware (e.g. requireRole(['ADMIN', 'EXECUTIVE_LEAD']))
-router.post('/panel-terms', panelTermController.create)
-// TODO: RBAC - protect with auth & role middleware
-router.patch('/panel-terms/:id', panelTermController.update)
-// TODO: RBAC - protect with auth & role middleware
-router.patch('/panel-terms/:id/archive', panelTermController.archive)
+router.post('/panel-terms', ...canManagePanels, panelTermController.create)
+router.patch('/panel-terms/:id', ...canManagePanels, panelTermController.update)
+router.patch('/panel-terms/:id/archive', ...canManagePanels, panelTermController.archive)
 
 // ── Positions ───────────────────────────────────────────────────────────────
 router.get('/positions', positionController.getAll)
 router.get('/positions/:id', positionController.getById)
 
-// TODO: RBAC - protect with auth & role middleware
-router.post('/positions', positionController.create)
-// TODO: RBAC - protect with auth & role middleware
-router.patch('/positions/:id', positionController.update)
-// TODO: RBAC - protect with auth & role middleware
-router.patch('/positions/:id/status', positionController.setStatus)
+router.post('/positions', ...canManagePanels, positionController.create)
+router.patch('/positions/:id', ...canManagePanels, positionController.update)
+router.patch('/positions/:id/status', ...canManagePanels, positionController.setStatus)
 
 // ── Teams ───────────────────────────────────────────────────────────────────
 router.get('/teams', teamController.getAll)
 router.get('/teams/:id', teamController.getById)
 
-// TODO: RBAC - protect with auth & role middleware
-router.post('/teams', teamController.create)
-// TODO: RBAC - protect with auth & role middleware
-router.patch('/teams/:id', teamController.update)
-// TODO: RBAC - protect with auth & role middleware
-router.patch('/teams/:id/status', teamController.setStatus)
+router.post('/teams', ...canManagePanels, teamController.create)
+router.patch('/teams/:id', ...canManagePanels, teamController.update)
+router.patch('/teams/:id/status', ...canManagePanels, teamController.setStatus)
 
 export default router

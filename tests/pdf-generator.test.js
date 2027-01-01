@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Buffer } from 'node:buffer'
 import { generatePdfBuffer } from '../shared-features/backend/documents/pdfGenerator.js'
 
 test('generatePdfBuffer produces a valid non-empty PDF buffer', async () => {
