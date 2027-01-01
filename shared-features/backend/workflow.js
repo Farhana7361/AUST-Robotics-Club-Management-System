@@ -33,6 +33,7 @@ export function action(module, fn) {
         )
       return value ?? { ok: true }
     })
+    res.locals.audited = true
     res.json(data)
   })
 }

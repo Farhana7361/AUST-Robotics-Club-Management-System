@@ -58,6 +58,26 @@ test(
     await other('signup', { email: 'other@example.org', password })
     await other(a + 'members', undefined, 403)
     await other('events', { name: 'fake' }, 403)
+    await t.test('profiles, global permissions and versioned templates', async () => {
+      await person('settings/profile', { full_name: 'Club Participant', phone: '123' })
+      assert.equal((await person('me')).fullName, 'Club Participant')
+      assert.equal((await person('settings')).profile.phone, '123')
+      assert.equal((await other('settings')).templates, undefined)
+      await other('settings/access', {}, 403)
+      await admin('settings/access', { email: 'admin@example.org', operation: 'revoke' }, 400)
+      for (const operation of ['grant', 'revoke']) {
+        await admin('settings/access', { email: 'other@example.org', operation })
+        assert.equal((await other('me')).admin, operation === 'grant')
+      }
+      const { templates } = await admin('settings')
+      assert.equal(templates.length, 4)
+      for (const t of templates.filter((t) => t.scope === 'EVENT')) {
+        const edit = { ...t, title: 'Recognition', subject: 'Club {{subject}}' }
+        await person('settings/templates', edit, 403)
+        await admin('settings/templates', edit)
+        await admin('settings/templates', edit, 409)
+      }
+    })
     await t.test('registration, scans, service race, results, PDFs and privacy', async () => {
       const { event } = await admin('events', { name: 'Robot race', status: 'OPEN' })
       const e = 'events/' + event.event_id + '/',
@@ -66,7 +86,11 @@ test(
       await admin(e + 'registration-form/fields', {
         label: 'Campus',
         field_key: 'campus',
-        field_type: 'TEXT',
+        field_type: 'SELECT',
+        options: [
+          { option_value: 'AUST', option_label: 'AUST' },
+          { option_value: 'Other', option_label: 'Other' },
+        ],
         required: true,
       })
       const body = {
@@ -308,5 +332,34 @@ test(
         await signup('signup', { ...body, code }, 400)
       },
     )
+    await t.test('verify every baseline table and foreign key after workflows', async () => {
+      const { verifySchema, tableNames } = await import('./schema.js')
+      const info = await verifySchema(pool)
+      const empty = []
+      for (const table of tableNames) {
+        if (!(await pool.query('select 1 from ' + table + ' limit 1')).rowCount) empty.push(table)
+      }
+      assert.deepEqual(empty, [])
+      assert.equal(
+        (
+          await pool.query(
+            "select from infra_generated_documents d left join infra_document_templates t using(document_template_id) where t.document_template_id is null or (d.source_module='EVENT' and t.version_no<>2)",
+          )
+        ).rowCount,
+        0,
+      )
+      assert.equal(
+        (
+          await pool.query(
+            "select from infra_email_messages m left join infra_email_templates t using(template_id) where t.template_id is null or (m.source_module='EVENT' and (t.version_no<>2 or subject not like 'Club %'))",
+          )
+        ).rowCount,
+        0,
+      )
+      const settings = await admin('settings')
+      assert(settings.audit.length && settings.mail.length)
+      assert(settings.mail.every((m) => !m.to_email.includes('test@')))
+      t.diagnostic(JSON.stringify(info))
+    })
   },
 )

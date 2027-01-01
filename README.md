@@ -38,7 +38,7 @@ Event Management and Administration never depend on each other directly; both bu
 ### Installation
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System.git
 cd AUST-Robotics-Club-Management-System
 npm ci
 ```
@@ -53,17 +53,24 @@ cp .env.example .env
 
 | Variable | Description |
 | --- | --- |
-| `VITE_API_BASE_URL` | Base URL the frontend calls, e.g. `http://localhost:5000/api` |
+| `VITE_API_BASE_URL` | Use `/api` through the Vite proxy |
 | `PORT` | Backend port (default `5000`) |
 | `NODE_ENV` | `development` or `production` |
 | `CLIENT_URL` | Frontend origin allowed by CORS, e.g. `http://localhost:5173` |
-| `DATABASE_URL` | Neon PostgreSQL connection string |
+| `DATABASE_URL` | Use an isolated Neon branch or disposable local PostgreSQL database |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Temporary provisioning values. Use a verified address and a unique password of 12–256 characters. |
+| `STORAGE_DIR` | Private persistent file directory. The development default is `.club-storage`. |
+| `SMTP_URL`, `MAIL_FROM` | Provide both for delivery. Leave both empty to inspect queued campaign and event messages in Settings. |
+| `VERIFY_EMAIL` | Leave false for isolated development without SMTP. Production always requires email verification for signup. |
+| `CERT_FONT` | Optional path to a font supporting recipient names. |
 
 `.env` is gitignored and must never be committed.
 
 ### Running
 
-Run the frontend and backend in two terminals:
+On a blank database only, apply `database/schema/current_schema.sql` once. Run `npm run db:check` to verify connectivity, column definitions and foreign keys. Run `npm run provision` once to grant administrator access. **This resets the password if that local account already exists.** Remove both ADMIN variables afterwards. Never use production data for local testing. Workers automatically process outstanding campaigns and certificates when the server starts.
+
+Start the frontend and backend in separate terminals. Open http://localhost:5173 and sign in with the provisioned account. See the [workflow checklist](docs/INTEGRATION.md) for role setup and automated tests.
 
 ```bash
 npm run dev          # frontend  -> http://localhost:5173

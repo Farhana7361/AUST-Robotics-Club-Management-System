@@ -1,3 +1,4 @@
+import settings from '../shared-features/backend/settings.js'
 import { Router } from 'express'
 import pool from '../shared-features/backend/database/db.js'
 import { mountAuth } from '../shared-features/backend/auth.js'
@@ -19,6 +20,24 @@ router.get(
   }),
 )
 mountAuth(router)
+// The original module controllers predate action(). Record their successful writes
+// without capturing answers, passwords, QR tokens or request bodies.
+router.use((req, res, next) => {
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
+    const module = req.path.startsWith('/events/') || req.path === '/events' ? 'EVENT' : 'ADMINISTRATION'
+    res.once('finish', () => {
+      if (res.statusCode >= 300 || res.locals.audited || !req.route) return
+      pool
+        .query(
+          'insert into infra_audit_logs(actor_user_id,module_name,entity_type,action) values($1,$2,$3,$4)',
+          [req.user.user_id, module, String(req.route.path).slice(0, 100), req.method],
+        )
+        .catch((e) => console.error('Audit write failed', e.code))
+    })
+  }
+  next()
+})
+router.use('/settings', settings)
 router.post(
   '/files',
   action('SHARED', async (c, u, b) => ({
@@ -85,17 +104,15 @@ router.use((err, req, res, next) => {
     err.statusCode || err.status || (err.code === '23505' ? 409 : /^(22|23)/.test(err.code) ? 400 : 500)
   if (status >= 500)
     console.error('API failure', process.env.CLUB_TEST_DATABASE ? err.message : err.code || err.name)
-  res
-    .status(status)
-    .json({
-      error:
-        status >= 500
-          ? 'Service unavailable'
-          : err.code === '23505'
-            ? 'Record already exists'
-            : err.code
-              ? 'Invalid or conflicting data'
-              : err.message,
-    })
+  res.status(status).json({
+    error:
+      status >= 500
+        ? 'Service unavailable'
+        : err.code === '23505'
+          ? 'Record already exists'
+          : err.code
+            ? 'Invalid or conflicting data'
+            : err.message,
+  })
 })
 export default router

@@ -12,6 +12,7 @@
     "server:dev": "nodemon server/server.js",
     "test": "node --test server/workflows.test.js",
     "start": "node server/server.js",
+    "db:check": "node server/check-db.js",
     "provision": "node server/provision.js"
   },
   "dependencies": {

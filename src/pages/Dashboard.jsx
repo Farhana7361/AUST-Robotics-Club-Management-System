@@ -1,4 +1,4 @@
-import { CalendarCog, Users, ClipboardList, FileText } from 'lucide-react'
+import { CalendarCog, Users, ClipboardList, FileText, Settings } from 'lucide-react'
 import ModuleCard from '../../shared-features/frontend/components/ModuleCard.jsx'
 import { useAuth } from '../../shared-features/frontend/auth/AuthContext.jsx'
 export default function Dashboard() {
@@ -39,6 +39,14 @@ export default function Dashboard() {
         '/administration',
       ],
     )
+  cards.push([
+    Settings,
+    user.admin ? 'Profile & club settings' : 'My profile',
+    user.admin
+      ? 'Manage administrators, certificate and email templates, deliveries and audit history.'
+      : 'Update your name and contact details.',
+    '/settings',
+  ])
   return (
     <section>
       <p className="font-mono text-xs uppercase tracking-widest text-brand-400">AUST Robotics Club</p>

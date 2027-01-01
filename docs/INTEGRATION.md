@@ -64,3 +64,30 @@ Initialize a new disposable local PostgreSQL database with database/schema/curre
 The integration suite exercises registration validation, capacity, approval, staff assignment, concurrent single-use scans, attendance, results, certificate privacy, multi-select answers, reviews, campaigns, panel history, tasks, file access, retry handling and email verification. A test sender captures messages without contacting real recipients. Browser smoke checks covered 17 desktop routes and six mobile widths. They did not exercise every button or a physical camera.
 
 Live Neon checks used read-only queries. The 56 tables matched the baseline by column order, name, PostgreSQL type and nullability. This does not verify all indexes, triggers, live writes or the deployed server's network path. Before launch test the deployment on an isolated Neon branch, verify real SMTP delivery with a controlled recipient, review access assignments, test camera permissions and persistence across restarts. Load testing, file malware scanning, cleanup of orphaned files, distributed sessions and end-to-end real provider verification remain outside the tested baseline.
+
+## Shared features and database verification
+
+Open Profile & club settings on the dashboard as an administrator. Other accounts can update only their own profile. Global access is controlled by the club.manage permission. The access form grants or revokes the CLUB_ADMIN role on another account. Event staff and panel leadership keep their own scoped assignments.
+
+Email templates use plain text. Keep the subject, message and link placeholders. Certificate templates control the organization, title and recipient introduction. Saving publishes a new version. Queued messages and existing PDFs retain their original content and template references. Verification codes use a separate fixed template and are excluded from the mail preview. Settings shows 30 recent event or campaign messages and 50 recent audit entries. The original module controllers record successful writes after the response, so an interruption can lose a log entry.
+
+Run `npm run db:check` against the configured DATABASE_URL. This read-only check compares the expected columns in order, PostgreSQL types, nullability and validated foreign keys including deletion rules. It does not compare indexes, lengths, numeric precision, triggers or defaults.
+
+The integration suite uses a separate, empty localhost database. With the schema loaded and CLUB_TEST_DATABASE set, run `npm test`. It checks that all 56 tables contain records after the workflows, verifies template references, and checks access boundaries. A populated table alone does not prove every possible workflow.
+
+| Coverage | Tables used by the workflow |
+| --- | --- |
+| Account, profile and member identity | core_users, core_user_profiles, core_members |
+| Role and permission resolution | core_roles, core_permissions, core_role_permissions, core_user_roles |
+| Uploads and PDF issuance | infra_files, infra_document_templates, infra_generated_documents |
+| Delivery and audit | infra_email_templates, infra_email_messages, infra_email_delivery_attempts, infra_audit_logs |
+| E1–E2 | evt_events, evt_event_segments, evt_participants, evt_registrations, evt_registration_segments |
+| E3 | evt_registration_fields, evt_registration_field_options, evt_registration_answers |
+| E4 | evt_qr_codes, evt_service_types, evt_event_services, evt_service_usage |
+| E5 | evt_event_sessions, evt_event_staff, evt_attendance |
+| E6–E8 | evt_results, evt_result_revisions, evt_notification_events, evt_certificate_eligibility, evt_certificates |
+| E9 | Reads the signed-in participant's event, enrollment, QR, attendance, published result and available certificate records |
+| A1–A3 | adm_forms, adm_form_fields, adm_form_field_options, adm_form_submissions, adm_form_answers, adm_form_answer_options, adm_application_reviews, adm_application_status_history |
+| A4–A6 | adm_panel_terms, adm_positions, adm_teams, adm_panel_memberships, adm_member_certificates |
+| A7 | adm_email_campaigns, adm_email_campaign_recipients |
+| A8–A12 | adm_tasks, adm_task_assignees, adm_task_status_history, adm_task_submissions, adm_task_submission_files, adm_task_submission_reviews, adm_task_comments |
