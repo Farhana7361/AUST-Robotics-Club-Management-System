@@ -1,7 +1,12 @@
 import AppRoutes from './routes/AppRoutes.jsx'
+import { ToastProvider } from '../shared-features/frontend/components/Toast.jsx'
 
 function App() {
-  return <AppRoutes />
+  return (
+    <ToastProvider>
+      <AppRoutes />
+    </ToastProvider>
+  )
 }
 
 export default App
