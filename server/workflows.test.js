@@ -182,6 +182,16 @@ test(
       },
     )
     await t.test('applications, review history and recipient queue', async () => {
+      const draft = { form_name: 'নিয়োগ', form_type: 'Custom group', status: 'DRAFT' }
+      for (const dates of [
+        { opening_time: '2027-02-29T00:00:00Z' },
+        { closing_time: 42 },
+        { opening_time: '2027-02-20', closing_time: '2027-02-20' },
+      ]) {
+        await admin(a + 'forms', { ...draft, ...dates }, 400)
+      }
+      const created = await admin(a + 'forms', draft)
+      await admin(a + 'forms', { ...draft, form_id: created.form_id, status: 'ARCHIVED' })
       const { form_id } = await admin(a + 'forms', {
         form_name: 'Join',
         form_type: 'Recruitment',

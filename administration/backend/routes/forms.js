@@ -1,3 +1,4 @@
+import { validateFormPayload } from '../validators/formValidators.js'
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import { action, check, id, manager, one, rows, str } from '../../../shared-features/backend/workflow.js'
@@ -44,18 +45,19 @@ router.post(
   '/forms',
   manager,
   run(async (c, u, b) => {
-    check(['DRAFT', 'PUBLISHED', 'CLOSED'].includes(b.status), 'Select a form status')
-    check(
-      !b.opening_time || !b.closing_time || new Date(b.closing_time) > new Date(b.opening_time),
-      'Closing must follow opening',
+    // The server owns the unique key, including for non-Latin or repeated titles.
+    const { errors, payload } = validateFormPayload(
+      { ...b, form_key: randomUUID() },
+      { allowCustomType: true },
     )
+    check(!errors.length, errors[0]?.message)
     const values = [
-      str(b.form_name),
-      str(b.form_type, 80),
-      b.form_description || null,
-      b.status,
-      b.opening_time || null,
-      b.closing_time || null,
+      payload.form_name,
+      payload.form_type,
+      payload.form_description,
+      payload.status,
+      payload.opening_time ?? null,
+      payload.closing_time ?? null,
     ]
     return b.form_id
       ? one(
@@ -68,7 +70,7 @@ router.post(
           c,
           'insert into adm_forms(form_name,form_type,form_description,status,opening_time,closing_time,form_key,owner_user_id) values($1,$2,$3,$4,$5,$6,$7,$8) returning form_id',
           ...values,
-          randomUUID(),
+          payload.form_key,
           u.user_id,
         )
   }),
