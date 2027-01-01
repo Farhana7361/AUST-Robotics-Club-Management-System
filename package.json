@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "server": "node server/server.js",
     "server:dev": "nodemon server/server.js",
-    "test": "node --test server/workflows.test.js server/administration-validation.test.js",
+    "test": "node --test server/workflows.test.js server/administration-validation.test.js administration/backend/validators/__tests__/formValidators.test.js",
     "start": "node server/server.js",
     "db:check": "node server/check-db.js",
     "provision": "node server/provision.js"

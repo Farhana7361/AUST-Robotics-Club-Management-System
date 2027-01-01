@@ -48,3 +48,7 @@ The registration form builder, options, validation and answer snapshots come fro
 ### Farhana7361 — Panel administration and validation
 
 Panel terms, positions, teams, memberships, member history and certificate records draw on #2. The calendar and partial update checks, membership validation, key validation and regression tests draw on acaf729 in #16. The integrated authentication and routing remain in place. [Original commit](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/acaf7297f86d746834c9a40d6b2cbe00df09c0a7)
+
+### imran-saleh110 — Administration form validation
+
+After the initial review, the club integrated Imran Saleh's [form metadata validator](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/0634edc) and [14 validation tests](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/4e43cb6) from PR #8. The authenticated create and edit routes use his validation logic with adaptations for custom categories, current publication states, non-Latin names and stricter date checks. The original branch history preserves his authorship. Its separate Prisma, upload and public submission implementations are excluded from the running application.
