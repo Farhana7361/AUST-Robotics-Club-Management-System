@@ -1,3 +1,4 @@
+import { useAuth } from '../../../shared-features/frontend/auth/AuthContext.jsx'
 import { useMemo, useState } from 'react'
 import { AlertCircle, CheckCircle2, Info } from 'lucide-react'
 import Button from '../../../shared-features/frontend/components/Button.jsx'
@@ -115,6 +116,7 @@ function validateClientSide(participant, fields, answers, includeParticipant) {
  */
 function DynamicRegistrationForm({
   fields = [],
+  draft = {},
   onSubmit,
   submitting = false,
   previewMode = false,
@@ -128,8 +130,14 @@ function DynamicRegistrationForm({
     [fields],
   )
 
-  const [participant, setParticipant] = useState({ full_name: '', email: '', phone: '' })
-  const [answers, setAnswers] = useState({})
+  const { user } = useAuth()
+  const [participant, setParticipant] = useState({
+    full_name: '',
+    email: user.email,
+    phone: '',
+    ...draft.participant,
+  })
+  const [answers, setAnswers] = useState(draft.answers || {})
   const [participantErrors, setParticipantErrors] = useState({})
   const [fieldErrors, setFieldErrors] = useState({})
   const [formError, setFormError] = useState('')
@@ -159,6 +167,14 @@ function DynamicRegistrationForm({
     setFormError('')
     setPreviewSuccess(false)
 
+    if (!previewMode && event.nativeEvent.submitter?.value === 'draft') {
+      try {
+        await onSubmit({ participant, answers, draft: true })
+      } catch (err) {
+        setFormError(err.message)
+      }
+      return
+    }
     const result = validateClientSide(participant, activeFields, answers, !previewMode)
     setParticipantErrors(result.participantErrors)
     setFieldErrors(result.fieldErrors)
@@ -175,7 +191,7 @@ function DynamicRegistrationForm({
 
     try {
       await onSubmit({ participant, answers })
-      setParticipant({ full_name: '', email: '', phone: '' })
+      setParticipant({ full_name: '', email: user.email, phone: '' })
       setAnswers({})
     } catch (err) {
       if (err.details?.participantErrors) setParticipantErrors(err.details.participantErrors)
@@ -452,7 +468,10 @@ function DynamicRegistrationForm({
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label htmlFor="participant-full-name" className="mb-1.5 block text-sm font-medium text-ink">
+              <label
+                htmlFor="participant-full-name"
+                className="mb-1.5 block text-sm font-medium text-ink"
+              >
                 Full Name <span className="text-danger">*</span>
               </label>
               <input
@@ -480,6 +499,7 @@ function DynamicRegistrationForm({
               <input
                 id="participant-email"
                 type="email"
+                readOnly
                 value={participant.email}
                 onChange={(e) => {
                   setParticipant((p) => ({ ...p, email: e.target.value }))
@@ -515,9 +535,7 @@ function DynamicRegistrationForm({
       {activeFields.length > 0 ? (
         <div className="rounded-lg border border-edge bg-surface-1 p-5 sm:p-6">
           <div className="mb-5">
-            <h2 className="font-display text-lg font-semibold text-ink">
-              Event Registration Questions
-            </h2>
+            <h2 className="font-display text-lg font-semibold text-ink">Event Registration Questions</h2>
             <p className="mt-1 text-sm text-subtle">
               Fields marked with <span className="text-danger">*</span> are required.
             </p>
@@ -539,9 +557,7 @@ function DynamicRegistrationForm({
                     </label>
                   )}
                   {renderFieldInput(field)}
-                  {helpText && !error && (
-                    <p className="mt-1.5 text-xs text-subtle">{helpText}</p>
-                  )}
+                  {helpText && !error && <p className="mt-1.5 text-xs text-subtle">{helpText}</p>}
                   {error && (
                     <p className="mt-1.5 text-xs text-danger" role="alert">
                       {error}
@@ -567,6 +583,11 @@ function DynamicRegistrationForm({
         <Button type="submit" loading={submitting}>
           {previewMode ? 'Test Preview Validation' : submitLabel}
         </Button>
+        {!previewMode && (
+          <Button type="submit" value="draft" variant="secondary" disabled={submitting}>
+            Save draft
+          </Button>
+        )}
       </div>
     </form>
   )

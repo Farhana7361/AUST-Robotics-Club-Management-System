@@ -156,6 +156,7 @@ function EventDetails() {
             )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button to={`/events/${eventId}/results`}>Segments, approvals, QR & results</Button>
             <Button variant="secondary" size="sm" onClick={() => setEditOpen(true)}>
               <Edit3 size={14} /> Edit Event
             </Button>

@@ -174,7 +174,7 @@ export async function deleteOption(req, res) {
 export async function submitRegistration(req, res) {
   try {
     const eventId = parseId(req.params.eventId, 'eventId')
-    const result = await service.submitRegistration(eventId, req.body || {})
+    const result = await service.submitRegistration(eventId, {...req.body,participant:{...req.body.participant,email:req.user.email,user_id:req.user.user_id}})
     res.status(201).json(result)
   } catch (error) {
     handleError(res, error)

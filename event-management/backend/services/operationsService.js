@@ -157,7 +157,7 @@ export async function assignStaff(eventId, payload) {
     opsRepo.findRoleById(roleId),
   ])
   if (!user) throw httpError(404, 'Selected user was not found in core_users.')
-  if (!role) throw httpError(404, 'Selected role was not found in core_roles.')
+  if (!role || role.role_key!=='EVENT_STAFF'||role.status!=='ACTIVE'||user.status!=='ACTIVE') throw httpError(404, 'Selected role was not found in core_roles.')
 
   const existing = await opsRepo.findActiveStaffAssignmentByTriple(eventId, userId, roleId)
   if (existing && existing.status === 'ACTIVE') {
@@ -207,9 +207,10 @@ async function resolveOperatorUserId(authenticatedUserId, fallbackOperatorUserId
 }
 
 export async function checkIn(eventId, sessionId, registrationId, { authUserId, operatorUserId }) {
-  await ensureSessionExists(eventId, sessionId)
-  const registration = await opsRepo.findRegistrationByIdAndEvent(registrationId, eventId)
-  if (!registration) {
+  const s=await ensureSessionExists(eventId, sessionId)
+  if(s.status==='CANCELLED') throw httpError(409,'Session cancelled')
+  const roster = await opsRepo.findAttendanceBySession(eventId,sessionId)
+  if (!roster.some(x=>String(x.registration_id)===String(registrationId))) {
     throw httpError(404, 'Registration not found for this event.')
   }
   const resolvedOperator = await resolveOperatorUserId(authUserId, operatorUserId)
@@ -221,9 +222,10 @@ export async function checkIn(eventId, sessionId, registrationId, { authUserId, 
 }
 
 export async function checkOut(eventId, sessionId, registrationId, { authUserId, operatorUserId }) {
-  await ensureSessionExists(eventId, sessionId)
-  const registration = await opsRepo.findRegistrationByIdAndEvent(registrationId, eventId)
-  if (!registration) {
+  const s=await ensureSessionExists(eventId, sessionId)
+  if(s.status==='CANCELLED') throw httpError(409,'Session cancelled')
+  const roster = await opsRepo.findAttendanceBySession(eventId,sessionId)
+  if (!roster.some(x=>String(x.registration_id)===String(registrationId))) {
     throw httpError(404, 'Registration not found for this event.')
   }
   const resolvedOperator = await resolveOperatorUserId(authUserId, operatorUserId)
@@ -240,9 +242,10 @@ export async function setAttendanceStatus(
   registrationId,
   { status, authUserId, operatorUserId },
 ) {
-  await ensureSessionExists(eventId, sessionId)
-  const registration = await opsRepo.findRegistrationByIdAndEvent(registrationId, eventId)
-  if (!registration) {
+  const s=await ensureSessionExists(eventId, sessionId)
+  if(s.status==='CANCELLED') throw httpError(409,'Session cancelled')
+  const roster = await opsRepo.findAttendanceBySession(eventId,sessionId)
+  if (!roster.some(x=>String(x.registration_id)===String(registrationId))) {
     throw httpError(404, 'Registration not found for this event.')
   }
   const normalized = validateAttendanceStatus(status)

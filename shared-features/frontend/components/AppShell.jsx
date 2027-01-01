@@ -6,7 +6,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery.js'
 import Badge from './Badge.jsx'
 import Logo from './Logo.jsx'
 
-const NAV_ITEMS = [
+const navigation = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, eyebrow: 'Platform' },
   { to: '/event-management', label: 'Event Management', icon: CalendarCog, eyebrow: 'Module' },
   { to: '/administration', label: 'Administration', icon: ShieldCheck, eyebrow: 'Module' },
@@ -34,6 +34,15 @@ function initialsOf(user) {
  */
 function AppShell({ children }) {
   const { user, logout } = useAuth()
+  const NAV_ITEMS = [
+    ...(user.admin ? navigation : [navigation[0]]),
+    ...[
+      ['/portal', 'My events'],
+      ['/administration/forms', 'Forms & applications'],
+      ['/administration/tasks', 'Team tasks'],
+      ['/awards', 'Panel certificates'],
+    ].map(([to, label]) => ({ to, label, icon: ShieldCheck })),
+  ]
   const navigate = useNavigate()
   const location = useLocation()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -83,9 +92,7 @@ function AppShell({ children }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-5">
-          <p className="mb-3 px-3 font-mono text-xs uppercase tracking-[0.14em] text-faint">
-            Workspace
-          </p>
+          <p className="mb-3 px-3 font-mono text-xs uppercase tracking-[0.14em] text-faint">Workspace</p>
           <ul className="flex flex-col gap-1">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
               <li key={to}>

@@ -1,3 +1,4 @@
+import api from '../../../shared-features/frontend/services/apiClient.js'
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, Calendar, CheckCircle2, MapPin } from 'lucide-react'
@@ -9,6 +10,10 @@ import registrationFormService from '../services/registrationFormService.js'
 
 function Registration() {
   const { eventId } = useParams()
+  const [draft, setDraft] = useState({}),
+    [saved, say] = useState(false)
+  const [choices, options] = useState([]),
+    [segments, pick] = useState([])
   const [event, setEvent] = useState(null)
   const [fields, setFields] = useState([])
   const [loading, setLoading] = useState(true)
@@ -23,7 +28,12 @@ function Registration() {
       setError('')
       try {
         const data = await registrationFormService.getPublicForm(eventId)
+        const list = await api.get('/journey/' + eventId + '/choices')
+        const existing = await api.get('/journey/' + eventId + '/draft')
         if (active) {
+          setDraft(existing)
+          pick((existing.segments || []).filter((i) => list.some((x) => x.segment_id === i)))
+          options(list)
           setEvent(data.event)
           setFields(data.fields || [])
         }
@@ -42,7 +52,11 @@ function Registration() {
   const handleSubmit = async (payload) => {
     setSubmitting(true)
     try {
-      const result = await registrationFormService.submitRegistration(eventId, payload)
+      const result = await registrationFormService.submitRegistration(eventId, { ...payload, segments })
+      if (payload.draft) {
+        say(true)
+        return
+      }
       setConfirmation(result)
     } finally {
       setSubmitting(false)
@@ -113,11 +127,11 @@ function Registration() {
           <div className="flex items-start gap-3">
             <CheckCircle2 size={24} className="mt-0.5 shrink-0 text-brand-400" />
             <div>
-              <h2 className="font-display text-xl font-semibold text-ink">
-                Registration Submitted
-              </h2>
+              <h2 className="font-display text-xl font-semibold text-ink">Registration Submitted</h2>
               <p className="mt-1 text-sm text-muted">
-                Thank you, <strong className="text-ink">{confirmation.participant?.display_name_snapshot}</strong>. Your registration and answers have been saved.
+                Thank you,{' '}
+                <strong className="text-ink">{confirmation.participant?.display_name_snapshot}</strong>.
+                Your registration and answers have been saved.
               </p>
             </div>
           </div>
@@ -128,20 +142,38 @@ function Registration() {
             </code>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Button variant="secondary" size="sm" onClick={() => setConfirmation(null)}>
-              Register Another Participant
-            </Button>
-            <Button size="sm" to={`/events/${eventId}?tab=submissions`}>
-              View Submissions
-            </Button>
+            <Button to="/portal">Go to my events</Button>
           </div>
         </div>
       ) : (
-        <DynamicRegistrationForm
-          fields={fields}
-          onSubmit={handleSubmit}
-          submitting={submitting}
-        />
+        <>
+          <div className="space-y-2">
+            {choices.length > 0 && <h2>Choose your segments</h2>}
+            {choices.map((x) => (
+              <label className="mr-5" key={x.segment_id}>
+                <input
+                  type="checkbox"
+                  checked={segments.includes(x.segment_id)}
+                  onChange={(e) =>
+                    pick(
+                      e.target.checked
+                        ? [...segments, x.segment_id]
+                        : segments.filter((i) => i !== x.segment_id),
+                    )
+                  }
+                />{' '}
+                {x.name}
+              </label>
+            ))}
+          </div>
+          {saved && <p role="status">Draft saved. Resume from My events.</p>}
+          <DynamicRegistrationForm
+            draft={draft}
+            fields={fields}
+            onSubmit={handleSubmit}
+            submitting={submitting}
+          />
+        </>
       )}
     </section>
   )

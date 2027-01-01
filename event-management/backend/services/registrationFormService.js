@@ -30,7 +30,10 @@ function handlePgError(error) {
     throw httpError(409, 'Duplicate record conflicts with an existing entry.')
   }
   if (error.code === '23503') {
-    throw httpError(409, 'Cannot remove this record because historical data depends on it. Deactivate it instead.')
+    throw httpError(
+      409,
+      'Cannot remove this record because historical data depends on it. Deactivate it instead.',
+    )
   }
   throw error
 }
@@ -53,6 +56,8 @@ export async function getEvent(eventId) {
 
 export async function getRegistrationForm(eventId, { publicOnly = false } = {}) {
   const event = await ensureEventExists(eventId)
+  if (publicOnly && !['OPEN', 'PUBLISHED'].includes(event.status))
+    throw httpError(409, 'Registration is closed.')
   const fields = await formRepo.findFieldsByEventId(eventId, { publicOnly })
   return { event, fields }
 }
@@ -102,7 +107,9 @@ export async function updateField(eventId, fieldId, payload) {
 
 export async function setFieldStatus(eventId, fieldId, status) {
   await ensureEventExists(eventId)
-  const normalized = String(status || '').trim().toUpperCase()
+  const normalized = String(status || '')
+    .trim()
+    .toUpperCase()
   if (!['ACTIVE', 'INACTIVE'].includes(normalized)) {
     throw httpError(400, 'status must be ACTIVE or INACTIVE.')
   }
@@ -224,7 +231,11 @@ export async function submitRegistration(eventId, payload) {
 
   const participantResult = validateParticipantInput(payload?.participant)
   const activeFields = await formRepo.findFieldsByEventId(eventId, { publicOnly: true })
-  const answersResult = validateAndBuildAnswers(activeFields, payload?.answers)
+  const draft = payload?.draft === true
+  const answersResult = validateAndBuildAnswers(
+    draft ? activeFields.map((f) => ({ ...f, required: false })) : activeFields,
+    payload?.answers,
+  )
 
   if (!participantResult.valid || !answersResult.valid) {
     throw httpError(400, 'Please fix the highlighted validation errors.', {
@@ -237,7 +248,9 @@ export async function submitRegistration(eventId, payload) {
     return await formRepo.createRegistrationWithAnswers({
       eventId,
       participant: participantResult.data,
+      segments: payload.segments ?? [],
       answers: answersResult.preparedAnswers,
+      draft,
     })
   } catch (error) {
     handlePgError(error)

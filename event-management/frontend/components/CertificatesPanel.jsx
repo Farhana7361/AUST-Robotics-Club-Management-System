@@ -246,6 +246,7 @@ function CertificatesPanel({ eventId }) {
   }
 
   const handleDownloadAdapter = async (cert) => {
+    if(cert.file_id&&cert.status!=='REVOKED'){window.location.assign((import.meta.env.VITE_API_BASE_URL||'/api')+'/files/'+cert.file_id);return}
     try {
       const info = await certificateService.getCertificateDownload(eventId, cert.certificate_id)
       showToast(info.download_ready ? 'success' : 'info', info.message)
@@ -475,7 +476,7 @@ function CertificatesPanel({ eventId }) {
                     {cert.issued_at ? `Issued ${new Date(cert.issued_at).toLocaleString()}` : 'Pending issue'}
                     {cert.available_at ? ` • Available ${new Date(cert.available_at).toLocaleString()}` : ''}
                     {cert.download?.adapter_status === 'PENDING_SHARED_RENDERER' &&
-                      ' • PDF rendering pending Shared/Core integration'}
+                      ' • PDF pending generation'}
                   </p>
                 </div>
 

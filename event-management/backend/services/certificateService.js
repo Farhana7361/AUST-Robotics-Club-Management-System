@@ -46,7 +46,7 @@ export function buildDownloadAdapter(certificate) {
       download_ready: false,
       adapter_status: 'PENDING_SHARED_RENDERER',
       message:
-        'Certificate business record is ready. PDF rendering & file storage will be enabled when Shared/Core document generation is integrated.',
+        'Certificate business record is ready. The worker generates PDFs for issued certificates. Refresh shortly.',
       generated_document_id: null,
     }
   }
@@ -136,7 +136,7 @@ export async function evaluateEventEligibility(eventId, { authUserId } = {}) {
     if (eligible) eligibleCount += 1
 
     for (const seg of reg.segments || []) {
-      if (seg.position_rank && seg.position_rank >= 1 && seg.position_rank <= 3) {
+      if (['APPROVED','COMPLETED'].includes(reg.registration_status) && seg.result_status==='PUBLISHED' && seg.position_rank && seg.position_rank >= 1 && seg.position_rank <= 3) {
         await certRepo.upsertEligibility({
           registrationId: reg.registration_id,
           registrationSegmentId: seg.registration_segment_id,
@@ -177,6 +177,7 @@ export async function issueCertificate(eventId, payload) {
   if (!ctx) {
     throw httpError(404, 'Eligibility record not found for this event.')
   }
+  if(!['APPROVED','COMPLETED'].includes(ctx.registration_status)) throw httpError(409,'Approve registration before issuing a certificate.')
   if (!ctx.eligible) {
     throw httpError(400, 'Cannot issue a certificate for an ineligible record.')
   }

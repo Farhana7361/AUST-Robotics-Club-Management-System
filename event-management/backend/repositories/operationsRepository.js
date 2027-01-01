@@ -245,7 +245,7 @@ export async function findAssignableRoles() {
       module_scope,
       status
     FROM core_roles
-    WHERE status = 'ACTIVE'
+    WHERE status = 'ACTIVE' and role_key='EVENT_STAFF'
     ORDER BY role_name ASC, role_id ASC
   `)
   return rows
@@ -336,7 +336,8 @@ export async function findAttendanceBySession(eventId, sessionId) {
       ON a.registration_id = r.registration_id AND a.session_id = $2
     LEFT JOIN core_users op_u ON op_u.user_id = a.operator_user_id
     LEFT JOIN core_user_profiles op_p ON op_p.user_id = a.operator_user_id
-    WHERE r.event_id = $1
+    WHERE r.event_id = $1 and r.status='APPROVED' and exists(
+      select from evt_event_sessions s where s.session_id=$2 and (s.segment_id is null or exists(select from evt_registration_segments rs where rs.registration_id=r.registration_id and rs.segment_id=s.segment_id)))
     ORDER BY p.display_name_snapshot ASC, r.registration_id ASC
     `,
     [eventId, sessionId],

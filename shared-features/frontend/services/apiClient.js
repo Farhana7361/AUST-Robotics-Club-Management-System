@@ -1,22 +1,15 @@
 const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 async function request(path, options = {}) {
-  let response
-  try {
-    response = await fetch(`${baseUrl}${path}`, {
-      credentials: 'include',
-      ...options,
-      headers: { 'Content-Type': 'application/json', ...options.headers },
-    })
-  } catch {
-    throw new Error('Cannot reach the server. Check that the backend is running.')
-  }
+  const response = await fetch(`${baseUrl}${path}`, {
+    credentials: 'include',
+    ...options,
+    headers: { 'X-Club-Request':'1', 'Content-Type': 'application/json', ...options.headers },
+  })
 
   if (!response.ok) {
     const message = await response.text()
-    throw new Error(
-      message || `Request failed with status ${response.status}. Check that the backend is running.`,
-    )
+    throw new Error(message || `Request failed with status ${response.status}`)
   }
 
   const contentType = response.headers.get('content-type')

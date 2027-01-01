@@ -167,6 +167,7 @@ export async function upsertEligibility({
   try {
     await client.query('BEGIN')
 
+    await client.query('select from evt_registrations where registration_id=$1 for update',[registrationId])
     const existingQuery =
       registrationSegmentId === null
         ? {
@@ -259,7 +260,7 @@ export async function findEligibilityWithContextById(eventId, eligibilityId) {
       el.reason,
       el.evaluated_at,
       r.event_id,
-      r.registration_number,
+      r.registration_number, r.status as registration_status,
       p.display_name_snapshot AS recipient_name,
       p.email_snapshot AS recipient_email,
       e.name AS event_name,
@@ -290,7 +291,7 @@ export async function findCertificatesByEventId(eventId) {
       c.eligibility_id,
       c.certificate_number,
       c.document_template_id,
-      c.generated_document_id,
+      c.generated_document_id, (select file_id from infra_generated_documents d where d.generated_document_id=c.generated_document_id) file_id,
       c.recipient_name_snapshot,
       c.event_name_snapshot,
       c.segment_name_snapshot,
@@ -466,7 +467,7 @@ export async function findPortalCertificates(eventId, queryValue) {
     SELECT
       c.certificate_id,
       c.certificate_number,
-      c.generated_document_id,
+      c.generated_document_id, (select file_id from infra_generated_documents d where d.generated_document_id=c.generated_document_id) file_id,
       c.recipient_name_snapshot,
       c.event_name_snapshot,
       c.segment_name_snapshot,

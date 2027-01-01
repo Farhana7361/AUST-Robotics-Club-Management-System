@@ -5,7 +5,7 @@ import Button from '../../../shared-features/frontend/components/Button.jsx'
 const INPUT_CLASS =
   'w-full rounded-sm border border-edge bg-surface-1 px-3 py-2 text-sm text-ink placeholder:text-faint transition duration-fast ease-standard focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/70 disabled:cursor-not-allowed disabled:opacity-50'
 
-const EVENT_STATUSES = ['DRAFT', 'PUBLISHED', 'OPEN', 'CLOSED', 'COMPLETED', 'CANCELLED']
+const EVENT_STATUSES = ['DRAFT', 'PUBLISHED', 'OPEN', 'CLOSED', 'COMPLETED', 'CANCELLED','ARCHIVED']
 
 function toDatetimeLocal(value) {
   if (!value) return ''
