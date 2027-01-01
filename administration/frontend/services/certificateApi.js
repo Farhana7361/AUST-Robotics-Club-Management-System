@@ -29,10 +29,6 @@ export const certificateApi = {
   /** Advance certificate status: PENDING → ISSUED → AVAILABLE → DELIVERED */
   updateStatus: (id, data) =>
     apiClient.patch(`/administration/certificates/${id}/status`, data),
-
-  /** Generate a PDF via the Shared/Core document pipeline and link it */
-  generateDocument: (id, data = {}) =>
-    apiClient.post(`/administration/certificates/${id}/generate-document`, data),
 }
 
 export default certificateApi

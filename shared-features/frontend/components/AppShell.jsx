@@ -1,42 +1,18 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
-import {
-  CalendarCog,
-  FileText,
-  FolderOpen,
-  LayoutDashboard,
-  LogOut,
-  Mail,
-  Menu,
-  ScrollText,
-  Shield,
-  ShieldCheck,
-  User as UserIcon,
-  Users,
-  X,
-} from 'lucide-react'
+import { CalendarCog, LayoutDashboard, LogOut, Menu, ShieldCheck, X } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
-import { usePermission } from '../hooks/usePermission.js'
 import { useMediaQuery } from '../hooks/useMediaQuery.js'
 import Badge from './Badge.jsx'
 import Logo from './Logo.jsx'
 
-const NAV_ITEMS = [
+const navigation = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, eyebrow: 'Platform' },
   { to: '/event-management', label: 'Event Management', icon: CalendarCog, eyebrow: 'Module' },
   { to: '/administration', label: 'Administration', icon: ShieldCheck, eyebrow: 'Module' },
-  { to: '/profile', label: 'My Profile', icon: UserIcon, eyebrow: 'Account' },
 ]
 
-const SHARED_ADMIN_ITEMS = [
-  { to: '/admin/users', label: 'Users', icon: Users, eyebrow: 'Shared / Core', permission: 'users.read' },
-  { to: '/admin/rbac', label: 'Roles & RBAC', icon: Shield, eyebrow: 'Shared / Core', permission: 'rbac.manage' },
-  { to: '/admin/files', label: 'Files', icon: FolderOpen, eyebrow: 'Shared / Core', permission: 'files.read' },
-  { to: '/admin/documents', label: 'Documents', icon: FileText, eyebrow: 'Shared / Core', permission: 'documents.read' },
-  { to: '/admin/emails', label: 'Email Center', icon: Mail, eyebrow: 'Shared / Core', permission: 'email.read' },
-  { to: '/admin/audit-logs', label: 'Audit Logs', icon: ScrollText, eyebrow: 'Shared / Core', permission: 'audit.read' },
-]
-
+// The green marker + tint only appear on the active route.
 const navItemClass = ({ isActive }) =>
   [
     'relative flex min-h-11 items-center gap-3 rounded-sm px-3 py-2 transition-colors duration-base ease-standard',
@@ -47,19 +23,33 @@ const navItemClass = ({ isActive }) =>
   ].join(' ')
 
 function initialsOf(user) {
-  const source = user?.full_name || user?.fullName || user?.email || 'AU'
+  const source = user?.fullName || user?.email || 'AU'
   return source.slice(0, 2).toUpperCase()
 }
 
+/**
+ * Authenticated application shell: persistent sidebar + topbar with a
+ * mobile drawer. The shell stays mounted across routes so only the
+ * workspace content animates.
+ */
 function AppShell({ children }) {
   const { user, logout } = useAuth()
-  const { hasPermission } = usePermission()
+  const NAV_ITEMS = [
+    ...(user.admin ? navigation : [navigation[0]]),
+    ...[
+      ['/portal', 'My events'],
+      ['/administration/forms', 'Forms & applications'],
+      ['/administration/tasks', 'Team tasks'],
+      ['/awards', 'Panel certificates'],
+    ].map(([to, label]) => ({ to, label, icon: ShieldCheck })),
+  ]
   const navigate = useNavigate()
   const location = useLocation()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [lastPath, setLastPath] = useState(location.pathname)
 
+  // Close the mobile drawer whenever the route changes.
   if (lastPath !== location.pathname) {
     setLastPath(location.pathname)
     setDrawerOpen(false)
@@ -80,13 +70,11 @@ function AppShell({ children }) {
     }
   }, [drawerOpen, isDesktop])
 
-  const visibleSharedItems = SHARED_ADMIN_ITEMS.filter((item) => hasPermission(item.permission))
-  const allItems = [...NAV_ITEMS, ...SHARED_ADMIN_ITEMS]
-  const activeItem = allItems.find((item) => location.pathname.startsWith(item.to))
+  const activeItem = NAV_ITEMS.find((item) => location.pathname.startsWith(item.to))
   const sidebarOpen = isDesktop || drawerOpen
 
-  async function handleLogout() {
-    await logout()
+  function handleLogout() {
+    logout()
     navigate('/', { replace: true })
   }
 
@@ -104,9 +92,7 @@ function AppShell({ children }) {
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-5">
-          <p className="mb-3 px-3 font-mono text-xs uppercase tracking-[0.14em] text-faint">
-            Workspace
-          </p>
+          <p className="mb-3 px-3 font-mono text-xs uppercase tracking-[0.14em] text-faint">Workspace</p>
           <ul className="flex flex-col gap-1">
             {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
               <li key={to}>
@@ -117,24 +103,6 @@ function AppShell({ children }) {
               </li>
             ))}
           </ul>
-
-          {visibleSharedItems.length > 0 && (
-            <>
-              <p className="mb-3 mt-6 px-3 font-mono text-xs uppercase tracking-[0.14em] text-faint">
-                Platform Core
-              </p>
-              <ul className="flex flex-col gap-1">
-                {visibleSharedItems.map(({ to, label, icon: Icon }) => (
-                  <li key={to}>
-                    <NavLink to={to} className={navItemClass}>
-                      <Icon size={19} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
-                      {label}
-                    </NavLink>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
         </nav>
 
         <div className="shrink-0 border-t border-edge-subtle px-3 py-4">
@@ -147,11 +115,9 @@ function AppShell({ children }) {
             </span>
             <span className="min-w-0">
               <span className="block truncate text-sm font-medium text-ink">
-                {user?.full_name || user?.fullName || user?.email}
+                {user?.fullName || user?.email}
               </span>
-              <span className="block truncate font-mono text-xs text-subtle">
-                {user?.roles?.[0] || 'Authenticated'}
-              </span>
+              <span className="block font-mono text-xs text-subtle">Authenticated</span>
             </span>
           </div>
           <button

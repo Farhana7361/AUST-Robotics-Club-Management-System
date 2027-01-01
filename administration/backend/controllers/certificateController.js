@@ -116,27 +116,3 @@ export async function updateStatus(req, res) {
     })
   }
 }
-
-/**
- * POST /administration/certificates/:id/generate-document
- * Generate a PDF via the Shared/Core document pipeline and attach it to
- * adm_member_certificates.generated_document_id.
- */
-export async function generateDocument(req, res) {
-  try {
-    const data = await certificateService.generateCertificateDocument(req.params.id, {
-      req,
-      document_template_id: req.body?.document_template_id ?? null,
-    })
-    return res.status(201).json({
-      data,
-      message: 'Certificate PDF generated and linked successfully.',
-    })
-  } catch (err) {
-    const status = err.status || 500
-    return res.status(status).json({
-      error: err.message || 'Failed to generate certificate document.',
-      details: err.details,
-    })
-  }
-}

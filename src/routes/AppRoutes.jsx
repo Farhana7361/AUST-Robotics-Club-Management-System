@@ -6,11 +6,11 @@ import Landing from '../pages/Landing.jsx'
 import Login from '../../shared-features/frontend/auth/Login.jsx'
 import ProtectedRoute from '../../shared-features/frontend/auth/ProtectedRoute.jsx'
 import Loader from '../../shared-features/frontend/components/Loader.jsx'
-import sharedRoutes from '../../shared-features/frontend/routes/sharedRoutes.jsx'
 import eventRoutes from '../../event-management/frontend/routes/eventRoutes.jsx'
 import administrationRoutes from '../../administration/frontend/routes/administrationRoutes.jsx'
 
 // Authenticated surfaces load on demand so the public landing stays lightweight.
+const Settings = lazy(() => import('../../shared-features/frontend/components/Settings.jsx'))
 const Dashboard = lazy(() => import('../pages/Dashboard.jsx'))
 
 function AppRoutes() {
@@ -33,7 +33,14 @@ function AppRoutes() {
               </Suspense>
             }
           />
-          {sharedRoutes}
+          <Route
+            path="settings"
+            element={
+              <Suspense fallback={<Loader label="Loading settings" />}>
+                <Settings />
+              </Suspense>
+            }
+          />
           {eventRoutes}
           {administrationRoutes}
         </Route>
