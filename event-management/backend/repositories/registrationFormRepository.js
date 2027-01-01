@@ -1,5 +1,5 @@
 import crypto from 'node:crypto'
-import {reserve,notify} from '../services/journey.js'
+import { reserve, notify } from '../services/journey.js'
 import pool from '../../../shared-features/backend/database/db.js'
 
 export async function findFieldsByEventId(eventId, { publicOnly = false } = {}) {
@@ -339,7 +339,14 @@ export async function updateOption(fieldId, optionId, updates) {
     WHERE field_id = $1 AND option_id = $2
     RETURNING *
     `,
-    [fieldId, optionId, updates.option_value, updates.option_label, updates.sort_order, Boolean(updates.active)],
+    [
+      fieldId,
+      optionId,
+      updates.option_value,
+      updates.option_label,
+      updates.sort_order,
+      Boolean(updates.active),
+    ],
   )
   return rows[0] || null
 }
@@ -384,16 +391,16 @@ export async function deleteOption(fieldId, optionId) {
   return rowCount > 0
 }
 
-export async function createRegistrationWithAnswers({ eventId, participant, answers, segments }) {
+export async function createRegistrationWithAnswers({ eventId, participant, answers, segments, draft }) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
 
-    const selected=await reserve(client,eventId,segments)
-    await client.query('select pg_advisory_xact_lock($1)',[participant.user_id])
+    const selected = await reserve(client, eventId, segments, draft)
+    await client.query('select pg_advisory_xact_lock($1)', [participant.user_id])
     const normalizedEmail = participant.email.trim().toLowerCase()
 
-    // Reuse existing participant for same email snapshot if present; otherwise create a new evt_participants row.
+    // Keep a single participant identity per signed-in account.
     const { rows: existingParticipants } = await client.query(
       'SELECT * FROM evt_participants WHERE user_id = $1 ORDER BY participant_id ASC LIMIT 1',
       [participant.user_id],
@@ -428,15 +435,43 @@ export async function createRegistrationWithAnswers({ eventId, participant, answ
       INSERT INTO evt_registrations (
         participant_id, event_id, registration_number, status
       )
-      VALUES ($1, $2, $3, 'PENDING')
+      VALUES ($1, $2, $3, $4)
+      ON CONFLICT (participant_id,event_id) DO UPDATE SET status=excluded.status,registered_at=now() WHERE evt_registrations.status='DRAFT'
       RETURNING *
       `,
-      [participantRow.participant_id, eventId, registrationNumber],
+      [participantRow.participant_id, eventId, registrationNumber, draft ? 'DRAFT' : 'PENDING'],
     )
     const registration = regRows[0]
+    if (!registration) throw Object.assign(new Error('Already registered.'), { statusCode: 409 })
+    // Only the unsigned draft can reach this point on an existing registration.
+    await client.query('delete from evt_registration_segments where registration_id=$1', [
+      registration.registration_id,
+    ])
+    await client.query('delete from evt_registration_answers where registration_id=$1', [
+      registration.registration_id,
+    ])
+    if (
+      !draft ||
+      !(
+        await client.query(
+          "select from evt_registrations where participant_id=$1 and status<>'DRAFT' limit 1",
+          [participantRow.participant_id],
+        )
+      ).rowCount
+    ) {
+      const changed = await client.query(
+        'update evt_participants set display_name_snapshot=$2,phone_snapshot=$3 where participant_id=$1 returning *',
+        [participantRow.participant_id, participant.full_name, participant.phone],
+      )
+      participantRow = changed.rows[0]
+    }
 
-    for(const sid of selected) await client.query('insert into evt_registration_segments(registration_id,segment_id) values($1,$2)',[registration.registration_id,sid])
-    await notify(client,registration.registration_id,'REGISTRATION_RECEIVED')
+    for (const sid of selected)
+      await client.query(
+        'insert into evt_registration_segments(registration_id,segment_id) values($1,$2)',
+        [registration.registration_id, sid],
+      )
+    if (!draft) await notify(client, registration.registration_id, 'REGISTRATION_RECEIVED')
     const storedAnswers = []
     for (const answer of answers) {
       const { rows: answerRows } = await client.query(
@@ -504,7 +539,7 @@ export async function findRegistrationsWithAnswersByEventId(eventId) {
       p.phone_snapshot
     FROM evt_registrations r
     JOIN evt_participants p ON p.participant_id = r.participant_id
-    WHERE r.event_id = $1
+    WHERE r.event_id = $1 and r.status<>'DRAFT'
     ORDER BY r.registered_at DESC, r.registration_id DESC
     `,
     [eventId],

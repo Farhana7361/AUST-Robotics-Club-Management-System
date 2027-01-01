@@ -139,7 +139,12 @@ export default function ResultManagement() {
                   <Field
                     name="status"
                     label="Status"
-                    choices={['DRAFT', 'FINALIZED', 'PUBLISHED']}
+                    choices={[
+                      'DRAFT',
+                      'FINALIZED',
+                      'PUBLISHED',
+                      ...(x.result_status ? ['WITHDRAWN'] : []),
+                    ]}
                     value={x.result_status || 'DRAFT'}
                   />
                 </Edit>

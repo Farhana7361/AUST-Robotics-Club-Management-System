@@ -24,7 +24,7 @@ export async function notify(c, r, type, detail = '') {
     [reg.event_id, r, type, message, message ? 'QUEUED' : 'NO_EMAIL'],
   )
 }
-export async function reserve(c, event, segments) {
+export async function reserve(c, event, segments, draft = false) {
   const e = await one(
     c,
     `select configuration from evt_events where event_id=$1 and status in ('OPEN','PUBLISHED') and (registration_open_at is null or registration_open_at<=now()) and (registration_close_at is null or registration_close_at>now()) for update`,
@@ -37,12 +37,12 @@ export async function reserve(c, event, segments) {
     "select * from evt_event_segments where event_id=$1 and status='ACTIVE' for update",
     event,
   )
-  check(!all.length || ids.length, 'Select at least one segment')
+  check(draft || !all.length || ids.length, 'Select at least one segment')
   check(!e.configuration?.singleSegment || ids.length <= 1, 'Select only one segment')
-  if (e.configuration?.capacity) {
+  if (!draft && e.configuration?.capacity) {
     const { n } = await one(
       c,
-      "select count(*) n from evt_registrations where event_id=$1 and status not in ('REJECTED','CANCELLED')",
+      "select count(*) n from evt_registrations where event_id=$1 and status not in ('REJECTED','CANCELLED','DRAFT')",
       event,
     )
     check(n < e.configuration.capacity, 'Event is full', 409)
@@ -50,10 +50,10 @@ export async function reserve(c, event, segments) {
   for (const sid of ids) {
     const s = all.find((x) => x.segment_id === sid)
     check(s, 'Invalid segment')
-    if (s.capacity) {
+    if (!draft && s.capacity) {
       const { n } = await one(
         c,
-        "select count(*) n from evt_registration_segments join evt_registrations using(registration_id) where segment_id=$1 and status not in ('REJECTED','CANCELLED')",
+        "select count(*) n from evt_registration_segments join evt_registrations using(registration_id) where segment_id=$1 and status not in ('REJECTED','CANCELLED','DRAFT')",
         sid,
       )
       check(n < s.capacity, 'Segment is full', 409)
@@ -107,6 +107,13 @@ export async function certificates() {
     await c.query(
       `update evt_notification_events n set status=m.status from infra_email_messages m where n.message_id=m.message_id and n.status<>m.status`,
     )
+    // Finalize only approved registrations when the organizer explicitly completes an event.
+    const complete = await rows(
+      c,
+      "select r.registration_id,r.event_id from evt_registrations r join evt_events e using(event_id) where e.status='COMPLETED' and r.status='APPROVED' order by r.registration_id limit 100 for update of r skip locked",
+    )
+    for (const r of complete)
+      await transition(c, null, { status: 'COMPLETED' }, { r: r.registration_id, e: r.event_id })
     // One participation record per completed registration, including unsegmented events.
     await c.query(`insert into evt_certificate_eligibility(registration_id,eligibility_type,eligible,reason)
  select r.registration_id,'PARTICIPATION',true,'Completed participation' from evt_registrations r

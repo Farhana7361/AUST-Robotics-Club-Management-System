@@ -5,6 +5,37 @@ import { action, check, id, manager, one, rows, str } from '../../../shared-feat
 import { transition, notify } from '../services/journey.js'
 const router = Router(),
   run = (fn) => action('EVENT', fn)
+router.get(
+  '/:e/draft',
+  run(async (c, u, b, p) => {
+    const [draft] = await rows(
+      c,
+      "select registration_id,display_name_snapshot full_name,phone_snapshot phone from evt_registrations join evt_participants using(participant_id) where event_id=$1 and user_id=$2 and status='DRAFT'",
+      id(p.e),
+      u.user_id,
+    )
+    if (!draft) return {}
+    const fields = await rows(
+      c,
+      'select field_key_snapshot k,value_json v,value_text t from evt_registration_answers where registration_id=$1',
+      draft.registration_id,
+    )
+    const answers = Object.fromEntries(
+      fields.map(({ k, v, t }) => [
+        k,
+        Array.isArray(v) ? v.map((o) => o.option_value) : (v?.option_value ?? v ?? t),
+      ]),
+    )
+    const segments = (
+      await rows(
+        c,
+        'select segment_id from evt_registration_segments where registration_id=$1',
+        draft.registration_id,
+      )
+    ).map((x) => x.segment_id)
+    return { participant: { full_name: draft.full_name, phone: draft.phone || '' }, answers, segments }
+  }),
+)
 const staffSQL =
   "select distinct event_id from evt_event_staff join core_roles using(role_id) where user_id=$1 and evt_event_staff.status='ACTIVE' and core_roles.status='ACTIVE' and role_key='EVENT_STAFF'"
 async function operator(c, u, e) {
@@ -85,12 +116,13 @@ router.post(
   '/:e/scan',
   run(async (c, u, b, { e }) => {
     await operator(c, u, id(e))
-    const q = await one(
+    const [q] = await rows(
       c,
-      `select q.*,r.status registration_status,p.display_name_snapshot from evt_qr_codes q join evt_registrations r using(registration_id) join evt_participants p using(participant_id) where token=$1 and event_id=$2 for update of r,q`,
+      `select q.*,r.status registration_status,p.display_name_snapshot from evt_qr_codes q join evt_registrations r using(registration_id) join evt_participants p using(participant_id) join evt_events e using(event_id) where token=$1 and event_id=$2 and e.status not in ('ARCHIVED','CANCELLED','COMPLETED','DRAFT') for update of r,q`,
       str(b.token, 255),
       e,
     )
+    check(q, 'Invalid QR for this event', 404)
     check(q.status === 'ACTIVE' && !q.revoked_at, 'QR revoked', 409)
     check(!q.expires_at || q.expires_at > new Date(), 'QR expired', 409)
     check(q.registration_status === 'APPROVED', 'Registration not approved', 409)
@@ -144,7 +176,7 @@ router.get(
     services: await rows(c, 'select * from evt_event_services where event_id=$1', e),
     people: await rows(
       c,
-      `select r.registration_id,r.status,p.display_name_snapshot,q.status qr_status from evt_registrations r join evt_participants p using(participant_id) left join evt_qr_codes q using(registration_id) where event_id=$1 order by r.registration_id desc`,
+      `select r.registration_id,r.status,p.display_name_snapshot,q.status qr_status from evt_registrations r join evt_participants p using(participant_id) left join evt_qr_codes q using(registration_id) where event_id=$1 and r.status<>'DRAFT' order by r.registration_id desc`,
       e,
     ),
     entries: await rows(
@@ -246,6 +278,28 @@ router.post(
     )
     const [old] = await rows(c, 'select * from evt_results where registration_segment_id=$1', p.s)
     const status = b.status
+    if (status === 'WITHDRAWN') {
+      check(old && old.result_status !== 'WITHDRAWN', 'No result to withdraw', 409)
+      const removed = await one(
+        c,
+        "update evt_results set result_status='WITHDRAWN',published_at=null where result_id=$1 returning *",
+        old.result_id,
+      )
+      await c.query(
+        'insert into evt_result_revisions(result_id,changed_by_user_id,previous_result,new_result,reason) values($1,$2,$3,$4,$5)',
+        [old.result_id, u.user_id, old, removed, str(b.reason, 500)],
+      )
+      await c.query(
+        "update evt_certificates set status='REVOKED' where eligibility_id in(select eligibility_id from evt_certificate_eligibility where registration_segment_id=$1 and eligibility_type='WINNER')",
+        [p.s],
+      )
+      await c.query(
+        "update evt_certificate_eligibility set eligible=false,reason='Result withdrawn' where registration_segment_id=$1 and eligibility_type='WINNER'",
+        [p.s],
+      )
+      if (old.result_status === 'PUBLISHED') await notify(c, registration_id, 'RESULT_WITHDRAWN')
+      return
+    }
     check(['DRAFT', 'FINALIZED', 'PUBLISHED'].includes(status), 'Invalid status')
     if (old) str(b.reason, 500)
     const values = [b.score, b.marks, b.time_value].map((x) =>

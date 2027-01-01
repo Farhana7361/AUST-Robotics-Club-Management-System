@@ -98,7 +98,7 @@ export function Card({ title, children }) {
     </article>
   )
 }
-export function Edit({ children, label = 'Save', submit, clear = false }) {
+export function Edit({ children, label = 'Save', submit, clear = false, draftButton = false }) {
   return (
     <form
       onSubmit={async (e) => {
@@ -110,12 +110,17 @@ export function Edit({ children, label = 'Save', submit, clear = false }) {
           if (x.type === 'checkbox' && x.name && !x.dataset.multi) v[x.name] = x.checked
           if (x.type === 'datetime-local' && x.value) v[x.name] = new Date(x.value).toISOString()
         }
-        if ((await submit(v, d)) && clear) f.reset()
+        if ((await submit(v, d, e.nativeEvent.submitter?.value)) && clear) f.reset()
       }}
       className="flex flex-wrap items-end gap-3"
     >
       {children}
       <Button type="submit">{label}</Button>
+      {draftButton && (
+        <Button variant="secondary" type="submit" formNoValidate value="draft">
+          Save draft
+        </Button>
+      )}
     </form>
   )
 }

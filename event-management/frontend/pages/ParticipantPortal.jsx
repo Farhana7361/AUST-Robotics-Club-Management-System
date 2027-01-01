@@ -32,6 +32,9 @@ export default function ParticipantPortal() {
           {!registrations.length && <p>No registrations yet.</p>}
           {registrations.map((x) => (
             <Card key={x.registration_id} title={x.name}>
+              {x.status === 'DRAFT' && (
+                <Button to={'/events/' + x.event_id + '/register'}>Continue registration</Button>
+              )}
               <p className="text-brand-300">
                 {x.status} · {x.registration_number}
               </p>

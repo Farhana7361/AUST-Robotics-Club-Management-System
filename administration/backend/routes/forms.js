@@ -9,7 +9,7 @@ const open =
 async function fields(c, f, admin) {
   return rows(
     c,
-    `select x.*,coalesce((select json_agg(o order by sort_order,field_option_id) from adm_form_field_options o where o.field_id=x.field_id and active),'[]') options from adm_form_fields x where form_id=$1 and ($2 or (status='ACTIVE' and visibility='VISIBLE')) order by sort_order,field_id`,
+    `select x.*,coalesce((select json_agg(o order by sort_order,field_option_id) from adm_form_field_options o where o.field_id=x.field_id and active),'[]') options from adm_form_fields x where form_id=$1 and status<>'REMOVED' and ($2 or (status='ACTIVE' and visibility='VISIBLE')) order by sort_order,field_id`,
     f,
     admin,
   )
@@ -33,7 +33,7 @@ router.get(
  (select json_agg(a order by answer_id) from adm_form_answers a where a.submission_id=s.submission_id) answers,
  (select json_agg(h order by application_status_history_id) from adm_application_status_history h where h.submission_id=s.submission_id) timeline,
  (select json_agg(r order by application_review_id) from adm_application_reviews r where r.submission_id=s.submission_id and $1) reviews
- from adm_form_submissions s join adm_forms f using(form_id) where $1 or applicant_user_id=$2 order by submission_id desc`,
+ from adm_form_submissions s join adm_forms f using(form_id) where ($1 and s.status<>'DRAFT') or applicant_user_id=$2 order by submission_id desc`,
       u.admin,
       u.user_id,
     )
@@ -124,41 +124,75 @@ router.post(
       )
   }),
 )
+
+router.post(
+  '/forms/:f/remove',
+  manager,
+  run(async (c, u, b, p) => {
+    const f = id(p.f)
+    await one(c, 'select from adm_forms where form_id=$1 for update', f)
+    if (b.field_id) {
+      await one(
+        c,
+        "update adm_form_fields set status='REMOVED' where form_id=$1 and field_id=$2 returning field_id",
+        f,
+        id(b.field_id),
+      )
+      return
+    }
+    await c.query("update adm_forms set status='ARCHIVED' where form_id=$1", [f])
+  }),
+)
 router.post(
   '/forms/:f/apply',
   run(async (c, u, b, p) => {
     const f = id(p.f)
     await one(c, 'select from adm_forms where form_id=$1 and ' + open + ' for update', f)
-    check(
-      !(
-        await rows(
-          c,
-          "select from adm_form_submissions where form_id=$1 and applicant_user_id=$2 and status<>'WITHDRAWN'",
-          f,
-          u.user_id,
-        )
-      ).length,
-      'Already applied',
-      409,
-    )
-    const { submission_id: s } = await one(
+    const saving = b.draft === true
+    const status = saving ? 'DRAFT' : 'SUBMITTED'
+    const [previous] = await rows(
       c,
-      `insert into adm_form_submissions(form_id,applicant_user_id,applicant_name_snapshot,applicant_email_snapshot,submission_number,status,submitted_at) values($1,$2,$3,$4,$5,'SUBMITTED',now()) returning submission_id`,
+      "select submission_id,status from adm_form_submissions where form_id=$1 and applicant_user_id=$2 and status<>'WITHDRAWN' order by submission_id desc limit 1 for update",
       f,
       u.user_id,
-      str(b.name),
-      u.email,
-      randomUUID(),
     )
+    check(!previous || previous.status === 'DRAFT', 'Already applied', 409)
+    const name = saving && !b.name?.trim() ? null : str(b.name)
+    let s = previous?.submission_id
+    if (previous) {
+      await c.query(
+        'delete from adm_form_answer_options where answer_id in (select answer_id from adm_form_answers where submission_id=$1)',
+        [s],
+      )
+      await c.query('delete from adm_form_answers where submission_id=$1', [s])
+      await c.query(
+        "update adm_form_submissions set applicant_name_snapshot=$2,status=$3,submitted_at=case when $3::varchar='SUBMITTED' then now() end where submission_id=$1",
+        [s, name, status],
+      )
+    } else {
+      s = (
+        await one(
+          c,
+          "insert into adm_form_submissions(form_id,applicant_user_id,applicant_name_snapshot,applicant_email_snapshot,submission_number,status,submitted_at) values($1,$2,$3,$4,$5,$6,case when $6::varchar='SUBMITTED' then now() end) returning submission_id",
+          f,
+          u.user_id,
+          name,
+          u.email,
+          randomUUID(),
+          status,
+        )
+      ).submission_id
+    }
     for (const field of await fields(c, f, false)) {
       const t = field.field_type,
         v = b.answers?.[field.field_id]
       const values = Array.isArray(v) ? v : [v]
       if (!values.length || v == null || String(v).trim() === '') {
-        check(!field.required_flag, field.label + ' is required')
+        check(saving || !field.required_flag, field.label + ' is required')
         continue
       }
       const multi = ['CHECKBOX', 'MULTI'].includes(t)
+      check(new Set(values).size === values.length, 'Duplicate choice')
       check(multi || values.length === 1, 'Choose one answer')
       const options = choices.includes(t)
         ? values.map((value) => {
@@ -201,10 +235,11 @@ router.post(
           o,
         ])
     }
-    await c.query(
-      "insert into adm_application_status_history(submission_id,to_status,changed_by_user_id) values($1,'SUBMITTED',$2)",
-      [s, u.user_id],
-    )
+    if (previous?.status !== status)
+      await c.query(
+        'insert into adm_application_status_history(submission_id,from_status,to_status,changed_by_user_id) values($1,$2,$3,$4)',
+        [s, previous?.status ?? null, status, u.user_id],
+      )
     return { submission_id: s }
   }),
 )
@@ -220,7 +255,7 @@ router.post(
       check(u.admin, 'Administrator only', 403)
       check(
         ['REVIEWED', 'SELECTED', 'REJECTED'].includes(status) &&
-          a.status !== 'WITHDRAWN' &&
+          !['WITHDRAWN', 'DRAFT'].includes(a.status) &&
           status !== a.status,
         'Invalid decision',
       )
@@ -258,7 +293,7 @@ router.post(
     const targets = f
       ? await rows(
           c,
-          `select applicant_email_snapshot email,submission_id from adm_form_submissions where form_id=$1 and ($2='ALL' or status=$2) and status<>'WITHDRAWN'`,
+          `select applicant_email_snapshot email,submission_id from adm_form_submissions where form_id=$1 and ($2='ALL' or status=$2) and status not in ('DRAFT','WITHDRAWN')`,
           f,
           b.group,
         )
