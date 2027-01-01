@@ -1,12 +1,18 @@
 import { Router } from 'express'
+import { checkDbHealth } from '../shared-features/backend/database/db.js'
 import panelRoutes from '../administration/backend/routes/panelRoutes.js'
 import membershipRoutes from '../administration/backend/routes/membershipRoutes.js'
 import certificateRoutes from '../administration/backend/routes/certificateRoutes.js'
 
 const router = Router()
 
-router.get('/health', (req, res) => {
-  res.json({ status: 'ok' })
+router.get('/health', async (_req, res) => {
+  try {
+    const db = await checkDbHealth()
+    return res.status(200).json({ status: 'ok', database: db })
+  } catch {
+    return res.status(503).json({ status: 'degraded', database: { ok: false } })
+  }
 })
 
 // Administration module routes
