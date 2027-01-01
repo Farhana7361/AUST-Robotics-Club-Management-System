@@ -91,3 +91,7 @@ The integration suite uses a separate, empty localhost database. With the schema
 | A4–A6 | adm_panel_terms, adm_positions, adm_teams, adm_panel_memberships, adm_member_certificates |
 | A7 | adm_email_campaigns, adm_email_campaign_recipients |
 | A8–A12 | adm_tasks, adm_task_assignees, adm_task_status_history, adm_task_submissions, adm_task_submission_files, adm_task_submission_reviews, adm_task_comments |
+
+### Additional review of PR #16
+
+Farhana7361's Shared/Core branch at acaf729 includes a separate authentication stack and useful administration fixes. A direct merge against 3de47d2 has 29 conflicting files. The branch router omits the integrated event, form and task endpoints. The integration keeps the existing login and module routes and incorporates the calendar, membership, partial term update and key validation changes with four adapted regression tests from acaf729.

@@ -92,7 +92,7 @@ export async function updatePosition(id, payload) {
   await getPositionById(id)
 
   const data = { ...payload }
-  if (data.position_key !== undefined) {
+  if (typeof data.position_key === 'string') {
     data.position_key = data.position_key.trim().toUpperCase()
   }
 

@@ -1,12 +1,6 @@
-const STATUS_OPTIONS = ['ACTIVE', 'ENDED', 'VOID']
+import { isValidCalendarDate as isValidDateString } from '../../../shared-features/backend/utils/validation.js'
 
-function isValidDateString(val) {
-  if (typeof val !== 'string') return false
-  const match = /^\d{4}-\d{2}-\d{2}$/.test(val)
-  if (!match) return false
-  const d = new Date(val)
-  return !isNaN(d.getTime())
-}
+const STATUS_OPTIONS = ['ACTIVE', 'ENDED', 'VOID']
 
 /**
  * Validate membership assignment payload.
@@ -63,8 +57,8 @@ export function validateAssign(payload) {
   }
 
   // notes: optional, max 500 chars
-  if (notes !== undefined && notes !== null && typeof notes === 'string' && notes.length > 500) {
-    errors.push('notes must not exceed 500 characters.')
+  if (notes !== undefined && notes !== null && (typeof notes !== 'string' || notes.length > 500)) {
+    errors.push('notes must be a string of 500 characters or fewer.')
   }
 
   return { valid: errors.length === 0, errors }
@@ -92,8 +86,8 @@ export function validateEndMembership(payload) {
   }
 
   // notes: optional, max 500 chars
-  if (notes !== undefined && notes !== null && typeof notes === 'string' && notes.length > 500) {
-    errors.push('notes must not exceed 500 characters.')
+  if (notes !== undefined && notes !== null && (typeof notes !== 'string' || notes.length > 500)) {
+    errors.push('notes must be a string of 500 characters or fewer.')
   }
 
   return { valid: errors.length === 0, errors }

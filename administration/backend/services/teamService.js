@@ -90,7 +90,7 @@ export async function updateTeam(id, payload) {
   await getTeamById(id)
 
   const data = { ...payload }
-  if (data.team_key !== undefined) {
+  if (typeof data.team_key === 'string') {
     data.team_key = data.team_key.trim().toUpperCase()
   }
 
