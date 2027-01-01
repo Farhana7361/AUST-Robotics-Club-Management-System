@@ -1,20 +1,8 @@
 import { useState, useEffect, useCallback } from 'react'
+import { formatApiError } from '../../../shared-features/frontend/services/apiClient.js'
 import panelApi from '../services/panelApi.js'
 
-function extractError(err) {
-  try {
-    const parsed = JSON.parse(err.message)
-    if (parsed.error) {
-      if (parsed.details && Array.isArray(parsed.details) && parsed.details.length > 0) {
-        return `${parsed.error} (${parsed.details.join(', ')})`
-      }
-      return parsed.error
-    }
-  } catch {
-    // ignore json parse error
-  }
-  return err.message || 'An error occurred while managing panel terms.'
-}
+const extractError = (err) => formatApiError(err, 'An error occurred while managing panel terms.')
 
 export function usePanelTerms() {
   const [terms, setTerms] = useState([])

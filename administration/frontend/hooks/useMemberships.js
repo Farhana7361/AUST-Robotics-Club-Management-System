@@ -1,4 +1,5 @@
 import { useState, useCallback } from 'react'
+import { formatApiError } from '../../../shared-features/frontend/services/apiClient.js'
 import membershipApi from '../services/membershipApi.js'
 
 export default function useMemberships() {
@@ -40,14 +41,7 @@ export default function useMemberships() {
       const res = await membershipApi.getRosterByTerm(termId, includeVoid)
       setRoster(res?.data || [])
     } catch (err) {
-      let msg = 'Failed to load panel roster.'
-      try {
-        const parsed = JSON.parse(err.message)
-        msg = parsed.error || msg
-      } catch {
-        msg = err.message || msg
-      }
-      setRosterError(msg)
+      setRosterError(formatApiError(err, 'Failed to load panel roster.'))
       setRoster([])
     } finally {
       setRosterLoading(false)
@@ -68,14 +62,7 @@ export default function useMemberships() {
       const res = await membershipApi.getHistoryByMember(memberId)
       setHistoryData(res?.data || null)
     } catch (err) {
-      let msg = 'Failed to load member history.'
-      try {
-        const parsed = JSON.parse(err.message)
-        msg = parsed.error || msg
-      } catch {
-        msg = err.message || msg
-      }
-      setHistoryError(msg)
+      setHistoryError(formatApiError(err, 'Failed to load member history.'))
       setHistoryData(null)
     } finally {
       setHistoryLoading(false)
@@ -108,13 +95,7 @@ export default function useMemberships() {
       const res = await membershipApi.assignMember(payload)
       return { success: true, data: res?.data }
     } catch (err) {
-      let msg = 'Failed to assign member to panel.'
-      try {
-        const parsed = JSON.parse(err.message)
-        msg = parsed.error || (parsed.details ? parsed.details.join(' ') : msg)
-      } catch {
-        msg = err.message || msg
-      }
+      const msg = formatApiError(err, 'Failed to assign member to panel.')
       setActionError(msg)
       return { success: false, error: msg }
     } finally {

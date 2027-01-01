@@ -7,10 +7,10 @@ const router = Router()
 
 const canManageCertificates = [requireAuth, requirePermission('admin.certificates.manage')]
 
-// ── Read endpoints ───────────────────────────────────────────────────────────
-router.get('/certificates/term/:termId', certificateController.getByTerm)
-router.get('/certificates/member/:memberId', certificateController.getByMember)
-router.get('/certificates/:id', certificateController.getById)
+// ── Read endpoints (RBAC enforced) ───────────────────────────────────────────
+router.get('/certificates/term/:termId', ...canManageCertificates, certificateController.getByTerm)
+router.get('/certificates/member/:memberId', ...canManageCertificates, certificateController.getByMember)
+router.get('/certificates/:id', ...canManageCertificates, certificateController.getById)
 
 // ── Mutation endpoints (RBAC enforced) ───────────────────────────────────────
 router.post('/certificates', ...canManageCertificates, certificateController.create)

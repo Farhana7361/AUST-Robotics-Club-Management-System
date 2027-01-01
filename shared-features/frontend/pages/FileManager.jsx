@@ -83,6 +83,22 @@ function FileManagerContent() {
     }
   }
 
+  async function handleDownload(row) {
+    try {
+      const { blob } = await fileApi.download(row.file_id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = row.original_name || `file-${row.file_id}`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(err?.message || 'Failed to download file.')
+    }
+  }
+
   const columns = [
     {
       key: 'original_name',
@@ -106,13 +122,10 @@ function FileManagerContent() {
       header: 'Actions',
       render: (row) => (
         <div className="flex items-center gap-1">
-          <a
-            href={fileApi.downloadUrl(row.file_id)}
-            className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-xs text-brand-400 hover:bg-surface-3"
-          >
-            <Download size={14} />
+          <Button variant="ghost" size="sm" onClick={() => handleDownload(row)}>
+            <Download size={14} className="text-brand-400" />
             Download
-          </a>
+          </Button>
           <PermissionGate permission="files.delete">
             <Button variant="ghost" size="sm" onClick={() => setDeleteTarget(row)}>
               <Trash2 size={14} className="text-danger" />

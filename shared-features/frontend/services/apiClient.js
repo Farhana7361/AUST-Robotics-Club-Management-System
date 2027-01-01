@@ -25,6 +25,30 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Normalize API errors (including 401/403) into user-friendly messages.
+ */
+export function formatApiError(err, fallback = 'An unexpected error occurred.') {
+  if (err?.status === 401) {
+    return err.message || 'Your session has expired. Please sign in again.'
+  }
+  if (err?.status === 403) {
+    return err.message || 'You do not have permission to perform this action.'
+  }
+  if (err?.details && Array.isArray(err.details) && err.details.length > 0) {
+    return `${err.message || fallback} (${err.details.join(', ')})`
+  }
+  if (err?.message) {
+    try {
+      const parsed = JSON.parse(err.message)
+      if (parsed.error) return parsed.error
+    } catch {
+      return err.message
+    }
+  }
+  return fallback
+}
+
 async function parseErrorResponse(response) {
   const text = await response.text()
   if (!text) {

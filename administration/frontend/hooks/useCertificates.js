@@ -10,6 +10,7 @@
  */
 
 import { useState, useCallback } from 'react'
+import { formatApiError } from '../../../shared-features/frontend/services/apiClient.js'
 import certificateApi from '../services/certificateApi.js'
 
 export default function useCertificates() {
@@ -49,14 +50,7 @@ export default function useCertificates() {
       const res = await certificateApi.getByTerm(termId)
       setTermCertData(res?.data ?? null)
     } catch (err) {
-      let msg = 'Failed to load certificate records for this term.'
-      try {
-        const parsed = JSON.parse(err.message)
-        msg = parsed.error || msg
-      } catch {
-        msg = err.message || msg
-      }
-      setTermCertError(msg)
+      setTermCertError(formatApiError(err, 'Failed to load certificate records for this term.'))
       setTermCertData(null)
     } finally {
       setTermCertLoading(false)
@@ -78,14 +72,7 @@ export default function useCertificates() {
       const res = await certificateApi.getByMember(memberId)
       setMemberCertData(res?.data ?? null)
     } catch (err) {
-      let msg = 'Failed to load certificate history for this member.'
-      try {
-        const parsed = JSON.parse(err.message)
-        msg = parsed.error || msg
-      } catch {
-        msg = err.message || msg
-      }
-      setMemberCertError(msg)
+      setMemberCertError(formatApiError(err, 'Failed to load certificate history for this member.'))
       setMemberCertData(null)
     } finally {
       setMemberCertLoading(false)

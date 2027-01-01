@@ -10,24 +10,24 @@ const router = Router()
 const canManagePanels = [requireAuth, requirePermission('admin.panels.manage')]
 
 // ── Panel Terms ─────────────────────────────────────────────────────────────
-router.get('/panel-terms', panelTermController.getAll)
-router.get('/panel-terms/:id', panelTermController.getById)
+router.get('/panel-terms', ...canManagePanels, panelTermController.getAll)
+router.get('/panel-terms/:id', ...canManagePanels, panelTermController.getById)
 
 router.post('/panel-terms', ...canManagePanels, panelTermController.create)
 router.patch('/panel-terms/:id', ...canManagePanels, panelTermController.update)
 router.patch('/panel-terms/:id/archive', ...canManagePanels, panelTermController.archive)
 
 // ── Positions ───────────────────────────────────────────────────────────────
-router.get('/positions', positionController.getAll)
-router.get('/positions/:id', positionController.getById)
+router.get('/positions', ...canManagePanels, positionController.getAll)
+router.get('/positions/:id', ...canManagePanels, positionController.getById)
 
 router.post('/positions', ...canManagePanels, positionController.create)
 router.patch('/positions/:id', ...canManagePanels, positionController.update)
 router.patch('/positions/:id/status', ...canManagePanels, positionController.setStatus)
 
 // ── Teams ───────────────────────────────────────────────────────────────────
-router.get('/teams', teamController.getAll)
-router.get('/teams/:id', teamController.getById)
+router.get('/teams', ...canManagePanels, teamController.getAll)
+router.get('/teams/:id', ...canManagePanels, teamController.getById)
 
 router.post('/teams', ...canManagePanels, teamController.create)
 router.patch('/teams/:id', ...canManagePanels, teamController.update)

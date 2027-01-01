@@ -101,6 +101,22 @@ function DocumentTemplatesContent() {
     }
   }
 
+  async function handleDownload(row) {
+    try {
+      const { blob } = await documentApi.download(row.generated_document_id)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = row.file_name || `document-${row.generated_document_id}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(err?.message || 'Failed to download document.')
+    }
+  }
+
   const generatedColumns = [
     { key: 'file_name', header: 'Document', render: (r) => <span className="font-medium text-ink">{r.file_name}</span> },
     { key: 'source', header: 'Source', render: (r) => <Badge variant="info">{r.source_module}</Badge> },
@@ -110,13 +126,10 @@ function DocumentTemplatesContent() {
       key: 'download',
       header: 'File',
       render: (r) => (
-        <a
-          href={documentApi.downloadUrl(r.generated_document_id)}
-          className="inline-flex h-8 items-center gap-1.5 rounded-sm px-2.5 text-xs text-brand-400 hover:bg-surface-3"
-        >
-          <Download size={14} />
+        <Button variant="ghost" size="sm" onClick={() => handleDownload(r)}>
+          <Download size={14} className="text-brand-400" />
           PDF
-        </a>
+        </Button>
       ),
     },
   ]
