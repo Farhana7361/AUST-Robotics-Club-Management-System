@@ -1,24 +1,6 @@
-const FIELD_TYPES = [
-  'text',
-  'textarea',
-  'number',
-  'date',
-  'select',
-  'checkbox',
-  'multi-select',
-  'file',
-]
-
-const FORM_STATUSES = ['DRAFT', 'ACTIVE', 'CLOSED']
-
-const FIELD_STATUSES = ['ACTIVE', 'INACTIVE']
-
-/**
- * Canonical Administration form types. Sole determiner of form purpose
- * (e.g. GM recruitment vs Sub-Exec recruitment). Add new values here when
- * new categories are introduced; no schema change required (adm_forms.form_type
- * is VARCHAR).
- */
+// Adapted from imran-saleh110's form builder in PR #8.
+import { isValidCalendarDate } from '../../../shared-features/backend/utils/validation.js'
+const FORM_STATUSES = ['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED']
 const FORM_TYPES = [
   'general_member_recruitment',
   'sub_executive_recruitment',
@@ -28,10 +10,6 @@ const FORM_TYPES = [
 ]
 
 const FORM_KEY_PATTERN = /^[a-z0-9][a-z0-9-]*$/
-const FIELD_KEY_PATTERN = /^[a-z0-9][a-z0-9_]*$/
-
-const MAX_OPTIONS_PER_FIELD = 50
-
 function asTrimmedString(value) {
   return typeof value === 'string' ? value.trim() : ''
 }
@@ -41,14 +19,6 @@ function normalizeFormKey(value) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/(^-|-$)+/g, '')
-    .substring(0, 120)
-}
-
-function normalizeFieldKey(value) {
-  return asTrimmedString(value)
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/(^_|_$)+/g, '')
     .substring(0, 120)
 }
 
@@ -81,12 +51,15 @@ function assertEnum(errors, value, field, allowed, fallback) {
 }
 
 function assertTimestamp(errors, value, field) {
+  if (value != null && typeof value !== 'string') {
+    errors.push({ field, message: field + ' must be a valid date-time' })
+    return null
+  }
   const text = asTrimmedString(value)
-
   if (!text) return null
 
   const parsed = new Date(text)
-  if (Number.isNaN(parsed.getTime())) {
+  if (!isValidCalendarDate(text.slice(0, 10)) || Number.isNaN(parsed.getTime())) {
     errors.push({ field, message: `${field} must be a valid date-time` })
     return null
   }
@@ -103,9 +76,9 @@ function assertJsonObject(value) {
 
 /**
  * Validates the create/update payload for a form (metadata only).
- * The builder saves fields through `validateFieldPayload`.
+ * The club editor also accepts custom category names.
  */
-function validateFormPayload(body = {}, { partial = false } = {}) {
+export function validateFormPayload(body = {}, { partial = false, allowCustomType = false } = {}) {
   const errors = []
   const payload = {}
 
@@ -136,6 +109,8 @@ function validateFormPayload(body = {}, { partial = false } = {}) {
     const rawType = asTrimmedString(body.form_type).toLowerCase()
     if (!rawType) {
       errors.push({ field: 'form_type', message: 'form_type is required' })
+    } else if (allowCustomType) {
+      payload.form_type = assertString(errors, body.form_type, 'form_type', { max: 80 })
     } else if (!FORM_TYPES.includes(rawType)) {
       errors.push({
         field: 'form_type',
@@ -165,7 +140,7 @@ function validateFormPayload(body = {}, { partial = false } = {}) {
     payload.closing_time = assertTimestamp(errors, body.closing_time, 'closing_time')
   }
 
-  if (payload.opening_time && payload.closing_time && payload.opening_time > payload.closing_time) {
+  if (payload.opening_time && payload.closing_time && payload.opening_time >= payload.closing_time) {
     errors.push({ field: 'closing_time', message: 'closing_time must be after opening_time' })
   }
 
@@ -178,166 +153,4 @@ function validateFormPayload(body = {}, { partial = false } = {}) {
   }
 
   return { errors, payload }
-}
-
-/**
- * Validates a single dynamic field definition, including its choice options.
- */
-function validateFieldPayload(body = {}, { index = 0 } = {}) {
-  const errors = []
-  const field = {}
-  const path = `fields[${index}]`
-
-  const fieldId = body.field_id ?? body.id
-  if (fieldId != null && !Number.isNaN(Number(fieldId))) {
-    field.field_id = Number(fieldId)
-  }
-
-  const key = normalizeFieldKey(body.field_key)
-  if (!key) errors.push({ field: `${path}.field_key`, message: 'field_key is required' })
-  else if (!FIELD_KEY_PATTERN.test(key)) {
-    errors.push({
-      field: `${path}.field_key`,
-      message: 'field_key may only contain lowercase letters, numbers and underscores',
-    })
-  } else field.field_key = key
-
-  const label = assertString(errors, body.label, `${path}.label`, { max: 255 })
-  if (label) field.label = label
-
-  const fieldType = asTrimmedString(body.field_type).toLowerCase()
-  if (!fieldType) {
-    errors.push({ field: `${path}.field_type`, message: 'field_type is required' })
-  } else if (!FIELD_TYPES.includes(fieldType)) {
-    errors.push({
-      field: `${path}.field_type`,
-      message: `field_type must be one of: ${FIELD_TYPES.join(', ')}`,
-    })
-  } else field.field_type = fieldType
-
-  field.sort_order = Number.isFinite(Number(body.sort_order)) ? Number(body.sort_order) : 0
-  field.required_flag = Boolean(body.required_flag)
-  field.status = assertEnum(errors, body.status, `${path}.status`, FIELD_STATUSES, 'ACTIVE')
-  field.visibility =
-    body.visibility === true || body.visibility === 'VISIBLE'
-      ? 'VISIBLE'
-      : body.visibility === false || body.visibility === 'HIDDEN'
-        ? 'HIDDEN'
-        : 'VISIBLE'
-
-  const validation = assertJsonObject(body.validation_rule)
-  if (validation === null) {
-    errors.push({ field: `${path}.validation_rule`, message: 'validation_rule must be an object' })
-  } else {
-    field.validation_rule = validation
-  }
-
-  // Builder-only presentation data has no dedicated column, so it is nested
-  // inside the field's JSONB contract alongside its validation rules.
-  field.presentation = {
-    placeholder: asTrimmedString(body.placeholder) || null,
-    help_text: asTrimmedString(body.help_text) || null,
-    step_index: Number.isFinite(Number(body.step_index)) ? Number(body.step_index) : 0,
-  }
-
-  // A boolean consent checkbox legitimately carries no choices.
-  const needsOptions = ['select', 'multi-select'].includes(field.field_type)
-  const rawOptions = Array.isArray(body.options) ? body.options : []
-  const options = []
-  const seenValues = new Set()
-
-  if (rawOptions.length > MAX_OPTIONS_PER_FIELD) {
-    errors.push({
-      field: `${path}.options`,
-      message: `A field may not have more than ${MAX_OPTIONS_PER_FIELD} options`,
-    })
-  }
-
-  rawOptions.forEach((raw, optionIndex) => {
-    const optionErrors = []
-    const optionLabel = assertString(optionErrors, raw?.label, `${path}.options[${optionIndex}].label`, {
-      max: 255,
-    })
-    const optionValue = normalizeFieldKey(raw?.value) || normalizeFieldKey(optionLabel)
-
-    if (optionErrors.length > 0) errors.push(...optionErrors)
-    if (!optionLabel) return
-    if (!optionValue) {
-      errors.push({
-        field: `${path}.options[${optionIndex}].value`,
-        message: 'option value is required',
-      })
-      return
-    }
-    if (seenValues.has(optionValue)) {
-      errors.push({
-        field: `${path}.options[${optionIndex}].value`,
-        message: `Duplicate option value "${optionValue}"`,
-      })
-      return
-    }
-    seenValues.add(optionValue)
-
-    options.push({
-      option_value: optionValue,
-      option_label: optionLabel,
-      sort_order: Number.isFinite(Number(raw?.sort_order)) ? Number(raw.sort_order) : optionIndex,
-      active: raw?.active === undefined ? raw?.is_active !== false : Boolean(raw.active),
-    })
-  })
-
-  if (needsOptions && options.length === 0) {
-    errors.push({
-      field: `${path}.options`,
-      message: `${field.field_type} fields need at least one option`,
-    })
-  }
-  if (!needsOptions) options.length = 0
-
-  return { errors, field, options }
-}
-
-/**
- * Validates the whole builder document: form metadata plus its fields.
- */
-function validateFormDefinition(body = {}) {
-  const form = validateFormPayload(body, { partial: false })
-  const errors = [...form.errors]
-  const fields = []
-  const seenFieldIds = new Set()
-  const seenFieldKeys = new Set()
-
-  const rawFields = Array.isArray(body.fields) ? body.fields : []
-
-  rawFields.forEach((raw, index) => {
-    const result = validateFieldPayload(raw, { index })
-    errors.push(...result.errors)
-
-    if (result.errors.length > 0) return
-    if (seenFieldIds.has(result.field.field_id)) {
-      errors.push({ field: `fields[${index}].field_id`, message: 'Duplicate field_id' })
-      return
-    }
-    if (seenFieldKeys.has(result.field.field_key)) {
-      errors.push({ field: `fields[${index}].field_key`, message: 'Duplicate field_key' })
-      return
-    }
-
-    if (result.field.field_id) seenFieldIds.add(result.field.field_id)
-    seenFieldKeys.add(result.field.field_key)
-    fields.push(result)
-  })
-
-  return { errors, form: form.payload, fields }
-}
-
-export { validateFormPayload, validateFormDefinition }
-
-export default {
-  FIELD_TYPES,
-  FORM_STATUSES,
-  normalizeFormKey,
-  normalizeFieldKey,
-  validateFormPayload,
-  validateFormDefinition,
 }

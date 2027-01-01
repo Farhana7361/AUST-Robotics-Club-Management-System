@@ -1,3 +1,4 @@
+import Station from '../pages/Station.jsx'
 import { Route } from 'react-router-dom'
 import EventManagementHome from '../pages/EventManagementHome.jsx'
 import EventList from '../pages/EventList.jsx'
@@ -9,6 +10,8 @@ import ResultManagement from '../pages/ResultManagement.jsx'
 import Certificate from '../pages/Certificate.jsx'
 
 const eventRoutes = [
+  <Route key="station" path="events/:eventId/station" element={<Station />} />,
+  <Route key="portal" path="portal" element={<ParticipantPortal />} />,
   <Route key="event-home" path="event-management" element={<EventManagementHome />} />,
   <Route key="event-list" path="events" element={<EventList />} />,
   <Route key="event-details" path="events/:eventId" element={<EventDetails />} />,

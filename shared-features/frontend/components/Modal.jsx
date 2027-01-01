@@ -1,30 +1,21 @@
-import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
 
-const SIZES = {
-  sm: 'max-w-sm',
-  md: 'max-w-lg',
-  lg: 'max-w-2xl',
-}
-
-function Modal({ isOpen, title, onClose, children, size = 'md' }) {
+function Modal({ isOpen, title, onClose, children }) {
   if (!isOpen) return null
 
-  const panelWidth = SIZES[size] || SIZES.md
-
-  return createPortal(
+  return (
     <div
-      className="fixed inset-0 z-60 flex animate-fade-in items-center justify-center bg-black/60 p-4"
+      className="fixed inset-0 z-60 grid animate-fade-in motion-reduce:animate-none place-items-center bg-black/60 p-4"
       role="presentation"
       onClick={onClose}
     >
       <div
-        className={`flex max-h-[calc(100dvh-2rem)] w-full animate-rise flex-col overflow-hidden rounded-lg border border-edge bg-surface-2 shadow-lg ${panelWidth}`}
+        className="w-full max-w-lg animate-rise motion-reduce:animate-none rounded-lg border border-edge bg-surface-2 shadow-lg"
         role="dialog"
         aria-modal="true"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-edge-subtle p-5">
+        <div className="flex items-center justify-between gap-4 border-b border-edge-subtle p-5">
           <h2 className="text-[1.0625rem]">{title}</h2>
           <button
             type="button"
@@ -35,10 +26,9 @@ function Modal({ isOpen, title, onClose, children, size = 'md' }) {
             <X size={18} />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
-    </div>,
-    document.body,
+    </div>
   )
 }
 

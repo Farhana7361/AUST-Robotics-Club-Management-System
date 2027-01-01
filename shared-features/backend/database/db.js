@@ -1,51 +1,30 @@
 import pg from 'pg'
 import env from '../../../server/config/env.js'
-
-const { Pool } = pg
-
-const pool = new Pool({
-  connectionString: env.databaseUrl,
-  ssl: { rejectUnauthorized: false },
+pg.types.setTypeParser(1082, (value) => value)
+pg.types.setTypeParser(20, (value) => (Number.isSafeInteger(Number(value)) ? Number(value) : value))
+const url = new URL(env.databaseUrl)
+const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+if (!local) url.searchParams.set('sslmode', 'verify-full')
+const pool = new pg.Pool({
+  connectionString: url.href,
+  enableChannelBinding: true,
+  connectionTimeoutMillis: 10000,
+  max: 10,
 })
-
-/**
- * Runs a single parameterized query on the shared pool.
- */
-export async function query(text, params) {
-  return pool.query(text, params)
-}
-
-/**
- * Runs `handler` inside a transaction, passing it a dedicated client.
- * Commits on success and rolls back on any thrown error.
- */
-export async function withTransaction(handler) {
-  const client = await pool.connect()
+pool.on('error', (e) => console.error('Database connection lost', e.code))
+export const query = (sql, args) => pool.query(sql, args)
+export async function transaction(fn) {
+  const c = await pool.connect()
   try {
-    await client.query('BEGIN')
-    const result = await handler(client)
-    await client.query('COMMIT')
-    return result
-  } catch (err) {
-    await client.query('ROLLBACK')
-    throw err
+    await c.query('BEGIN')
+    const value = await fn(c)
+    await c.query('COMMIT')
+    return value
+  } catch (e) {
+    await c.query('ROLLBACK')
+    throw e
   } finally {
-    client.release()
+    c.release()
   }
 }
-
-/**
- * Liveness probe for the database. Returns false instead of throwing so the
- * server health endpoint can report it without crashing.
- */
-export async function checkConnection() {
-  try {
-    await pool.query('SELECT 1')
-    return true
-  } catch (err) {
-    console.error('[db] health check failed:', err.message)
-    return false
-  }
-}
-
 export default pool
