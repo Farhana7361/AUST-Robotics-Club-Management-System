@@ -1,27 +1,67 @@
-import { CheckSquare, FileText, Inbox, Mail, Users, UsersRound } from 'lucide-react'
-import ModulePlaceholder from '../../../shared-features/frontend/components/ModulePlaceholder.jsx'
-
-const FEATURES = [
-  { icon: FileText, name: 'Forms', hint: 'Dynamic recruitment and registration forms.' },
-  { icon: Inbox, name: 'Applications', hint: 'Submission review with status history.' },
-  { icon: UsersRound, name: 'Executive Panels', hint: 'Panel terms, positions and teams.' },
-  { icon: Users, name: 'Members', hint: 'Official membership and panel history.' },
-  { icon: Mail, name: 'Bulk Email', hint: 'Campaigns with per-recipient tracking.' },
-  { icon: CheckSquare, name: 'Tasks', hint: 'Assignment, submission versions and review.' },
-]
-
-function AdministrationHome() {
+import {
+  Workspace,
+  Edit,
+  Field,
+  Card,
+  FileLink,
+} from '../../../shared-features/frontend/components/Workspace.jsx'
+import Button from '../../../shared-features/frontend/components/Button.jsx'
+export function Awards() {
   return (
-    <ModulePlaceholder
-      eyebrow="Administration"
-      title="Club & Executive Operations"
-      lead="This module manages internal club administration — recruitment forms, application review, executive panel history, teams, task workflows and club communications."
-      status="Module foundation ready"
-      features={FEATURES}
-      sourcePath="administration/frontend/"
-      handover="The Administration team builds here. Pages belong in this module's frontend directory, backend logic in administration/backend/, and all data work uses the existing adm_* tables alongside shared core_*/infra_* infrastructure."
-    />
+    <Workspace path="/awards" title="Panel certificates">
+      {(list) => (
+        <Card>
+          {!list.length && 'No certificates available.'}
+          {list.map((x) => (
+            <p key={x.file_id}>
+              {x.member_name_snapshot} · {x.position_snapshot} · {x.term_snapshot} ·{' '}
+              <FileLink id={x.file_id} />
+            </p>
+          ))}
+        </Card>
+      )}
+    </Workspace>
   )
 }
-
-export default AdministrationHome
+export default function AdministrationHome() {
+  return (
+    <Workspace path="/me" title="Club administration">
+      {(user, run) => (
+        <>
+          <Card title="Administration tools">
+            <div className="actions">
+              {[
+                ['forms', 'Forms & reviews'],
+                ['tasks', 'Team tasks'],
+                ...(user.admin
+                  ? [
+                      ['panels', 'Executive panels'],
+                      ['members', 'Member history'],
+                      ['bulk-email', 'Email campaigns'],
+                    ]
+                  : []),
+              ].map(([k, n]) => (
+                <Button variant="secondary" key={k} to={'/administration/' + k}>
+                  {n}
+                </Button>
+              ))}
+            </div>
+          </Card>
+          {user.admin && (
+            <Card title="Add or link an official member">
+              <p>
+                Confirm this account belongs to the member before linking. Use the existing code and
+                matching email for an unlinked member.
+              </p>
+              <Edit clear label="Link account" submit={(v) => run('/administration/members/link', v)}>
+                <Field name="code" label="Member code" required />
+                <Field name="name" label="Official name" required />
+                <Field name="email" type="email" label="Account email" required />
+              </Edit>
+            </Card>
+          )}
+        </>
+      )}
+    </Workspace>
+  )
+}
