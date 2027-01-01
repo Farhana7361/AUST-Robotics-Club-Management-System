@@ -25,16 +25,29 @@ function FieldError({ id, children }) {
   )
 }
 
+function messageOf(err, fallback) {
+  const message = err?.message || ''
+  try {
+    const parsed = JSON.parse(message)
+    return parsed.error || parsed.message || message || fallback
+  } catch {
+    return message || fallback
+  }
+}
+
 function Login() {
-  const { login, register } = useAuth()
+  const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
 
   const [mode, setMode] = useState('login')
+  const [verify, setVerify] = useState(false)
+  const [code, setCode] = useState('')
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [notice, setNotice] = useState('')
   const [errors, setErrors] = useState({})
   const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -52,29 +65,56 @@ function Login() {
     else if (!EMAIL_PATTERN.test(trimmed)) next.email = 'Enter a valid email address.'
 
     if (!password) next.password = 'Password is required.'
-    else if (isRegister && password.length < 8) next.password = 'Password must be at least 8 characters.'
+    else if (isRegister && password.length < 12)
+      next.password = 'Password must be at least 12 characters.'
 
     setErrors(next)
     return Object.keys(next).length === 0
   }
 
+  function switchMode() {
+    setMode(isRegister ? 'login' : 'register')
+    setVerify(false)
+    setCode('')
+    setErrors({})
+    setFormError('')
+    setNotice('')
+  }
+
   async function handleSubmit(event) {
     event.preventDefault()
     setFormError('')
+    setNotice('')
 
     if (!validate()) return
 
     setSubmitting(true)
     try {
       const normalizedEmail = email.trim().toLowerCase()
-      if (isRegister) {
-        await register({ full_name: fullName.trim(), email: normalizedEmail, password })
-      } else {
-        await login({ email: normalizedEmail, password })
+      const result = isRegister
+        ? await login({
+            signup: true,
+            code: verify ? code.trim() : undefined,
+            email: normalizedEmail,
+            password,
+            full_name: fullName.trim(),
+          })
+        : await login({ email: normalizedEmail, password })
+
+      if (result?.verification) {
+        const resending = verify
+        setVerify(true)
+        setNotice(
+          resending
+            ? 'A new verification code has been sent to your email.'
+            : 'We sent a six-digit verification code to your email.',
+        )
+        return
       }
+
       navigate(redirectTo, { replace: true })
     } catch (err) {
-      setFormError(err?.message || 'Unable to authenticate right now. Please try again.')
+      setFormError(messageOf(err, 'Unable to authenticate right now. Please try again.'))
     } finally {
       setSubmitting(false)
     }
@@ -133,6 +173,15 @@ function Login() {
               >
                 <AlertCircle size={18} strokeWidth={1.8} aria-hidden="true" />
                 {formError}
+              </div>
+            )}
+
+            {notice && (
+              <div
+                role="status"
+                className="animate-rise rounded-sm border border-brand-500/35 bg-brand-500/10 px-4 py-3 text-sm text-brand-300"
+              >
+                {notice}
               </div>
             )}
 
@@ -208,12 +257,44 @@ function Login() {
               {errors.password && (
                 <FieldError id="login-password-error">{errors.password}</FieldError>
               )}
+              {isRegister && !errors.password && (
+                <p className="text-xs text-subtle">Use at least 12 characters.</p>
+              )}
             </div>
+
+            {isRegister && verify && (
+              <div className="flex flex-col gap-2">
+                <label className="text-sm font-medium text-muted" htmlFor="login-code">
+                  Email verification code
+                </label>
+                <input
+                  id="login-code"
+                  className={inputClass}
+                  type="text"
+                  name="code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  placeholder="Six-digit code"
+                  value={code}
+                  onChange={(event) => setCode(event.target.value.trim())}
+                  disabled={submitting}
+                />
+                <p className="text-xs text-subtle">
+                  Enter the six-digit code sent by email. Leave blank to resend after one minute.
+                </p>
+              </div>
+            )}
 
             <Button type="submit" size="lg" block loading={submitting}>
               {isRegister
-                ? (submitting ? 'Creating account' : 'Create account')
-                : (submitting ? 'Signing in' : 'Sign in')}
+                ? submitting
+                  ? 'Creating account'
+                  : verify
+                    ? 'Verify & create account'
+                    : 'Create account'
+                : submitting
+                  ? 'Signing in'
+                  : 'Sign in'}
             </Button>
           </form>
 
@@ -222,11 +303,7 @@ function Login() {
             <button
               type="button"
               className="font-medium text-brand-400 hover:underline"
-              onClick={() => {
-                setMode(isRegister ? 'login' : 'register')
-                setErrors({})
-                setFormError('')
-              }}
+              onClick={switchMode}
             >
               {isRegister ? 'Sign in' : 'Register'}
             </button>

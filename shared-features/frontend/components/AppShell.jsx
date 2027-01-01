@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import {
+  Award,
   CalendarCog,
+  ClipboardList,
   FileText,
   FolderOpen,
   LayoutDashboard,
@@ -21,11 +23,40 @@ import { useMediaQuery } from '../hooks/useMediaQuery.js'
 import Badge from './Badge.jsx'
 import Logo from './Logo.jsx'
 
-const NAV_ITEMS = [
+const WORKSPACE_ITEMS = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, eyebrow: 'Platform' },
-  { to: '/event-management', label: 'Event Management', icon: CalendarCog, eyebrow: 'Module' },
-  { to: '/administration', label: 'Administration', icon: ShieldCheck, eyebrow: 'Module' },
+  {
+    to: '/event-management',
+    label: 'Event Management',
+    icon: CalendarCog,
+    eyebrow: 'Module',
+    module: 'events',
+  },
+  {
+    to: '/administration',
+    label: 'Administration',
+    icon: ShieldCheck,
+    eyebrow: 'Module',
+    module: 'administration',
+  },
   { to: '/profile', label: 'My Profile', icon: UserIcon, eyebrow: 'Account' },
+]
+
+const CLUB_ITEMS = [
+  { to: '/portal', label: 'My events', icon: CalendarCog, eyebrow: 'Events' },
+  {
+    to: '/administration/forms',
+    label: 'Forms & applications',
+    icon: FileText,
+    eyebrow: 'Administration',
+  },
+  {
+    to: '/administration/tasks',
+    label: 'Team tasks',
+    icon: ClipboardList,
+    eyebrow: 'Administration',
+  },
+  { to: '/awards', label: 'Panel certificates', icon: Award, eyebrow: 'Administration' },
 ]
 
 const SHARED_ADMIN_ITEMS = [
@@ -51,9 +82,16 @@ function initialsOf(user) {
   return source.slice(0, 2).toUpperCase()
 }
 
+function roleLabelOf(user) {
+  const firstRole = Array.isArray(user?.roles) ? user.roles[0] : null
+  const key = typeof firstRole === 'string' ? firstRole : firstRole?.role_key
+  if (key) return key
+  return user?.admin ? 'Administrator' : 'Authenticated'
+}
+
 function AppShell({ children }) {
   const { user, logout } = useAuth()
-  const { hasPermission } = usePermission()
+  const { hasPermission, hasRole, permissions } = usePermission()
   const navigate = useNavigate()
   const location = useLocation()
   const isDesktop = useMediaQuery('(min-width: 1024px)')
@@ -80,9 +118,28 @@ function AppShell({ children }) {
     }
   }, [drawerOpen, isDesktop])
 
+  const canUseEventModule =
+    Boolean(user?.admin) ||
+    hasRole('EVENT_MANAGER') ||
+    hasRole('EVENT_STAFF') ||
+    permissions.some((permission) => permission.startsWith('event.'))
+  const canUseAdministrationModule =
+    Boolean(user?.admin) ||
+    hasRole('ADMIN') ||
+    hasRole('SUPER_ADMIN') ||
+    hasRole('EXECUTIVE_LEAD') ||
+    permissions.some((permission) => permission.startsWith('admin.'))
+
+  const workspaceItems = WORKSPACE_ITEMS.filter((item) => {
+    if (item.module === 'events') return canUseEventModule
+    if (item.module === 'administration') return canUseAdministrationModule
+    return true
+  })
   const visibleSharedItems = SHARED_ADMIN_ITEMS.filter((item) => hasPermission(item.permission))
-  const allItems = [...NAV_ITEMS, ...SHARED_ADMIN_ITEMS]
-  const activeItem = allItems.find((item) => location.pathname.startsWith(item.to))
+  const allItems = [...workspaceItems, ...CLUB_ITEMS, ...SHARED_ADMIN_ITEMS]
+  const activeItem = [...allItems]
+    .sort((a, b) => b.to.length - a.to.length)
+    .find((item) => location.pathname.startsWith(item.to))
   const sidebarOpen = isDesktop || drawerOpen
 
   async function handleLogout() {
@@ -108,7 +165,21 @@ function AppShell({ children }) {
             Workspace
           </p>
           <ul className="flex flex-col gap-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon }) => (
+            {workspaceItems.map(({ to, label, icon: Icon }) => (
+              <li key={to}>
+                <NavLink to={to} className={navItemClass} end={to === '/administration'}>
+                  <Icon size={19} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
+                  {label}
+                </NavLink>
+              </li>
+            ))}
+          </ul>
+
+          <p className="mb-3 mt-6 px-3 font-mono text-xs uppercase tracking-[0.14em] text-faint">
+            My Club
+          </p>
+          <ul className="flex flex-col gap-1">
+            {CLUB_ITEMS.map(({ to, label, icon: Icon }) => (
               <li key={to}>
                 <NavLink to={to} className={navItemClass}>
                   <Icon size={19} strokeWidth={1.7} className="shrink-0" aria-hidden="true" />
@@ -149,9 +220,7 @@ function AppShell({ children }) {
               <span className="block truncate text-sm font-medium text-ink">
                 {user?.full_name || user?.fullName || user?.email}
               </span>
-              <span className="block truncate font-mono text-xs text-subtle">
-                {user?.roles?.[0] || 'Authenticated'}
-              </span>
+              <span className="block truncate font-mono text-xs text-subtle">{roleLabelOf(user)}</span>
             </span>
           </div>
           <button

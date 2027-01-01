@@ -1,26 +1,45 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import authApi from '../services/authApi.js'
-import { setUnauthorizedHandler } from '../services/apiClient.js'
+import apiClient, { setUnauthorizedHandler } from '../services/apiClient.js'
 
 const AuthContext = createContext(null)
 
+function normalizeUser(raw) {
+  if (!raw) return null
+  const fullName = raw.full_name || raw.fullName || raw.email?.split('@')[0] || ''
+  return {
+    ...raw,
+    full_name: fullName,
+    fullName,
+    admin: Boolean(raw.admin),
+    roles: Array.isArray(raw.roles) ? raw.roles : [],
+    permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+  }
+}
+
+function unwrapUser(payload) {
+  if (!payload || typeof payload !== 'object') return null
+  return normalizeUser(payload.data?.user ?? payload.user ?? payload)
+}
+
 /**
  * Real backend-backed authentication provider.
- * Uses HTTP-only session cookie verified against core_users, core_user_roles,
- * core_roles, core_role_permissions, and core_permissions.
+ * Supports the shared-core JWT cookie (/auth/*) as well as the legacy club
+ * session cookie (/login, /signup, /logout, /me). Both resolve to the same
+ * merged user shape with roles, permissions, fullName/full_name, and admin.
  */
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(null)
+  const [user, setUserState] = useState(null)
   const [initializing, setInitializing] = useState(true)
 
   const refreshUser = useCallback(async () => {
     try {
       const res = await authApi.me()
-      const nextUser = res?.data?.user ?? null
-      setUser(nextUser)
+      const nextUser = unwrapUser(res)
+      setUserState(nextUser)
       return nextUser
     } catch {
-      setUser(null)
+      setUserState(null)
       return null
     }
   }, [])
@@ -30,10 +49,10 @@ export function AuthProvider({ children }) {
     authApi
       .me()
       .then((res) => {
-        if (active) setUser(res?.data?.user ?? null)
+        if (active) setUserState(unwrapUser(res))
       })
       .catch(() => {
-        if (active) setUser(null)
+        if (active) setUserState(null)
       })
       .finally(() => {
         if (active) setInitializing(false)
@@ -46,22 +65,43 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      setUser(null)
+      setUserState(null)
     })
     return () => setUnauthorizedHandler(null)
   }, [])
 
-  const login = useCallback(async ({ email, password }) => {
-    const res = await authApi.login({ email, password })
-    const nextUser = res?.data?.user ?? null
-    setUser(nextUser)
+  const setUser = useCallback((next) => {
+    setUserState((previous) =>
+      typeof next === 'function' ? normalizeUser(next(previous)) : normalizeUser(next),
+    )
+  }, [])
+
+  const login = useCallback(async ({ signup = false, code, ...credentials } = {}) => {
+    if (signup) {
+      const payload = { ...credentials }
+      if (code) payload.code = code
+      const result = await apiClient.post('/signup', payload, { skipAuthRedirect: true })
+      if (result?.verification) return result
+      const nextUser = unwrapUser(result)
+      setUserState(nextUser)
+      return nextUser
+    }
+
+    const result = await apiClient.post('/login', credentials, { skipAuthRedirect: true })
+    const nextUser = unwrapUser(result)
+    setUserState(nextUser)
     return nextUser
   }, [])
 
-  const register = useCallback(async ({ email, password, full_name, phone }) => {
-    const res = await authApi.register({ email, password, full_name, phone })
-    const nextUser = res?.data?.user ?? null
-    setUser(nextUser)
+  const register = useCallback(async ({ email, password, full_name, fullName, phone }) => {
+    const res = await authApi.register({
+      email,
+      password,
+      full_name: full_name || fullName,
+      phone,
+    })
+    const nextUser = unwrapUser(res)
+    setUserState(nextUser)
     return nextUser
   }, [])
 
@@ -71,7 +111,7 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear client state even if network fails
     } finally {
-      setUser(null)
+      setUserState(null)
     }
   }, [])
 
@@ -86,7 +126,7 @@ export function AuthProvider({ children }) {
       refreshUser,
       setUser,
     }),
-    [user, initializing, login, register, logout, refreshUser],
+    [user, initializing, login, register, logout, refreshUser, setUser],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

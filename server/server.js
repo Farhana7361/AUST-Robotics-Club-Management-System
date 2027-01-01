@@ -1,3 +1,4 @@
+import { schedule } from './jobs.js'
 import app from './app.js'
 import env from './config/env.js'
 import { closePool } from '../shared-features/backend/database/db.js'
@@ -20,3 +21,4 @@ async function shutdown(signal) {
 
 process.on('SIGINT', () => shutdown('SIGINT'))
 process.on('SIGTERM', () => shutdown('SIGTERM'))
+schedule()

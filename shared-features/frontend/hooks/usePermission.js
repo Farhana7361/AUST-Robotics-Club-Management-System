@@ -17,7 +17,10 @@ export function usePermission() {
       permissions.map((p) => (typeof p === 'string' ? p : p?.permission_key)).filter(Boolean),
     )
 
-    const isSuperAdmin = roleSet.has('SUPER_ADMIN') || permSet.has('*')
+    // Club-level administrators (legacy club.manage or shared ADMIN/SUPER_ADMIN)
+    // are treated as privileged consistently with the backend RBAC guards.
+    const isSuperAdmin =
+      roleSet.has('SUPER_ADMIN') || permSet.has('*') || user?.admin === true
 
     const hasRole = (roleKey) => isSuperAdmin || roleSet.has(roleKey)
     const hasAnyRole = (roleKeys = []) => isSuperAdmin || roleKeys.some((k) => roleSet.has(k))
@@ -29,6 +32,7 @@ export function usePermission() {
       roles: [...roleSet],
       permissions: [...permSet],
       isSuperAdmin,
+      isAdmin: user?.admin === true,
       hasRole,
       hasAnyRole,
       hasPermission,

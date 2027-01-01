@@ -3,20 +3,41 @@ import env from '../../../server/config/env.js'
 
 const { Pool } = pg
 
-// Return PostgreSQL BIGINT (20) as JS Number and DATE (1082) as raw YYYY-MM-DD string.
-pg.types.setTypeParser(20, (value) => (value === null ? null : Number(value)))
+// Return PostgreSQL DATE (1082) as a raw YYYY-MM-DD string and BIGINT (20)
+// as a JS Number when it is safely representable.
 pg.types.setTypeParser(1082, (value) => value)
+pg.types.setTypeParser(20, (value) =>
+  value === null ? null : Number.isSafeInteger(Number(value)) ? Number(value) : value,
+)
 
-const pool = new Pool({
-  connectionString: env.databaseUrl,
-  ssl: env.databaseUrl && !env.databaseUrl.includes('localhost') ? { rejectUnauthorized: false } : false,
-  max: 10,
-  idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 10000,
-})
+function buildPoolConfig() {
+  const config = {
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 10000,
+    enableChannelBinding: true,
+  }
+
+  const raw = env.databaseUrl
+  if (!raw) return config
+
+  let url
+  try {
+    url = new URL(raw)
+  } catch {
+    return { ...config, connectionString: raw }
+  }
+
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (!local) url.searchParams.set('sslmode', 'verify-full')
+
+  return { ...config, connectionString: url.href }
+}
+
+const pool = new Pool(buildPoolConfig())
 
 pool.on('error', (err) => {
-  console.error('[db] Unexpected idle client error:', err.message)
+  console.error('[db] Unexpected idle client error:', err.code || err.message)
 })
 
 /**
@@ -35,7 +56,7 @@ export async function query(text, params) {
  * @param {(client: import('pg').PoolClient) => Promise<T>} callback
  * @returns {Promise<T>}
  */
-export async function withTransaction(callback) {
+export async function transaction(callback) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
@@ -53,6 +74,11 @@ export async function withTransaction(callback) {
     client.release()
   }
 }
+
+/**
+ * Alias kept for the shared-features naming convention.
+ */
+export const withTransaction = transaction
 
 /**
  * Verify database connectivity without exposing credentials.

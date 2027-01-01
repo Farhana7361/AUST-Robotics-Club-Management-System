@@ -3,6 +3,7 @@ import { withTransaction } from '../database/db.js'
 import { AppError } from '../utils/errors.js'
 import { logAudit } from '../audit/auditService.js'
 import { hashPassword, signAuthToken, verifyPassword } from './password.js'
+import { isClubAdminUser } from '../permissions/privileges.js'
 import * as authRepo from './authRepository.js'
 import {
   validateLogin,
@@ -12,6 +13,11 @@ import {
 } from './authValidator.js'
 
 function formatSafeUser(user, access) {
+  const fullName = user.full_name || user.email.split('@')[0]
+  const roles = access?.roleKeys ?? []
+  const permissions = access?.permissions ?? []
+  const admin = isClubAdminUser({ roles, permissions })
+
   return {
     user_id: user.user_id,
     email: user.email,
@@ -20,7 +26,9 @@ function formatSafeUser(user, access) {
     email_verified_at: user.email_verified_at,
     last_login_at: user.last_login_at,
     created_at: user.created_at,
-    full_name: user.full_name || user.email.split('@')[0],
+    full_name: fullName,
+    fullName,
+    admin,
     phone: user.phone ?? null,
     gender: user.gender ?? null,
     date_of_birth: user.date_of_birth ?? null,
@@ -34,9 +42,9 @@ function formatSafeUser(user, access) {
           status: user.member_status,
         }
       : null,
-    roles: access?.roleKeys ?? [],
+    roles,
     roleAssignments: access?.roles ?? [],
-    permissions: access?.permissions ?? [],
+    permissions,
   }
 }
 

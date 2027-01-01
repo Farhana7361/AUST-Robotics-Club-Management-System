@@ -1,5 +1,6 @@
 import env from '../../../server/config/env.js'
 import { logAudit } from '../audit/auditService.js'
+import { clearClubSessionCookie, deleteClubSession } from './clubSession.js'
 import { clearAuthCookieOptions, getAuthCookieOptions } from './password.js'
 import * as authService from './authService.js'
 
@@ -35,6 +36,8 @@ export async function logout(req, res, next) {
         action: 'USER_LOGOUT',
       })
     }
+    deleteClubSession(req)
+    clearClubSessionCookie(res)
     res.clearCookie(env.auth.cookieName, clearAuthCookieOptions())
     return res.status(200).json({ message: 'Signed out successfully.' })
   } catch (err) {

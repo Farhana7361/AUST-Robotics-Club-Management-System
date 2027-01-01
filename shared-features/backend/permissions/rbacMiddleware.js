@@ -1,9 +1,13 @@
 import { AppError } from '../utils/errors.js'
+import {
+  isClubAdminUser,
+  isSuperAdminUser,
+  userPermissionKeys,
+  userRoleKeys,
+} from './privileges.js'
 
-function isSuperAdmin(user) {
-  return Boolean(
-    user?.roles?.includes('SUPER_ADMIN') || user?.permissions?.includes('*'),
-  )
+function isPrivileged(user) {
+  return isSuperAdminUser(user) || isClubAdminUser(user)
 }
 
 /**
@@ -18,9 +22,9 @@ export function requireRole(roleKeys) {
     if (!req.user) {
       return next(new AppError('Authentication required.', 401, null, 'UNAUTHENTICATED'))
     }
-    if (isSuperAdmin(req.user)) return next()
+    if (isPrivileged(req.user)) return next()
 
-    const userRoles = new Set(req.user.roles || [])
+    const userRoles = new Set(userRoleKeys(req.user))
     const matched = required.some((key) => userRoles.has(key))
     if (!matched) {
       return next(
@@ -48,9 +52,9 @@ export function requirePermission(permissionKeys) {
     if (!req.user) {
       return next(new AppError('Authentication required.', 401, null, 'UNAUTHENTICATED'))
     }
-    if (isSuperAdmin(req.user)) return next()
+    if (isPrivileged(req.user)) return next()
 
-    const userPerms = new Set(req.user.permissions || [])
+    const userPerms = new Set(userPermissionKeys(req.user))
     const missing = required.filter((key) => !userPerms.has(key))
     if (missing.length > 0) {
       return next(
@@ -74,9 +78,9 @@ export function requireAnyPermission(permissionKeys = []) {
     if (!req.user) {
       return next(new AppError('Authentication required.', 401, null, 'UNAUTHENTICATED'))
     }
-    if (isSuperAdmin(req.user)) return next()
+    if (isPrivileged(req.user)) return next()
 
-    const userPerms = new Set(req.user.permissions || [])
+    const userPerms = new Set(userPermissionKeys(req.user))
     if (!permissionKeys.some((key) => userPerms.has(key))) {
       return next(
         new AppError(

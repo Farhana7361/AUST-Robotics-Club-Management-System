@@ -32,7 +32,7 @@ Event Management and Administration never depend on each other directly; both bu
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js 24
 - A Neon PostgreSQL connection string
 
 ### Installation
@@ -40,7 +40,7 @@ Event Management and Administration never depend on each other directly; both bu
 ```bash
 git clone <repository-url>
 cd AUST-Robotics-Club-Management-System
-npm install
+npm ci
 ```
 
 ### Environment
@@ -194,28 +194,9 @@ Rules of thumb: reuse shared primitives before creating new ones, consume tokens
 
 ---
 
-## Current status
+## Integrated workflows
 
-| Area | State |
-| --- | --- |
-| Project architecture & module boundaries | ✅ Established |
-| Database schema (56 tables, Neon) | ✅ Deployed |
-| Design system & tokens | ✅ Established |
-| Landing, login, dashboard, app shell | ✅ Implemented |
-| Event Management features | 🚧 Placeholder — not started |
-| Administration features | 🚧 Placeholder — not started |
-| Backend authentication & RBAC | ⚠️ **Not implemented** |
-
-> **Security notice:** authentication is currently a **frontend placeholder only** (see `TODO(backend-auth)` in `shared-features/frontend/auth/AuthContext.jsx`). No credentials are verified and no permissions are enforced. Frontend route guards are UX only — real authentication and authorization must be enforced on the backend before any deployment.
-
-### Next steps
-
-1. Implement backend authentication against `core_users` and RBAC via `core_user_roles` → `core_roles` → `core_role_permissions` → `core_permissions`.
-2. Add shared `authenticate` / `authorize(permission)` middleware in `shared-features/backend/middleware/`.
-3. Capture the existing 56-table schema as baseline migrations under `database/migrations/`.
-4. Hand the module areas to the Event and Administration teams.
-
----
+Read the [PR review, 21-package acceptance map, setup instructions and release checks](docs/INTEGRATION.md). Configure the database, administrator, SMTP sender and persistent file storage before rollout. The server runs the certificate and delivery workers.
 
 ## Security guidelines
 

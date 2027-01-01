@@ -12,7 +12,7 @@ export async function list(req, res, next) {
 
 export async function getById(req, res, next) {
   try {
-    const data = await fileService.getFileRecord(req.params.id)
+    const data = await fileService.getFileRecord(req.params.id ?? req.params.file)
     return res.status(200).json({ data })
   } catch (err) {
     return next(err)

@@ -1,4 +1,4 @@
-const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'
+const baseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
 
 let unauthorizedHandler = null
 
@@ -69,15 +69,27 @@ async function parseErrorResponse(response) {
   }
 }
 
+function isFormDataBody(body) {
+  return typeof FormData !== 'undefined' && body instanceof FormData
+}
+
+function serializeBody(body) {
+  if (body === undefined) return undefined
+  return isFormDataBody(body) ? body : JSON.stringify(body)
+}
+
 async function request(path, options = {}) {
-  const isFormData = options.body instanceof FormData
-  const headers = isFormData
-    ? { ...options.headers }
-    : { 'Content-Type': 'application/json', ...options.headers }
+  const { headers: optionHeaders, ...rest } = options
+  const isFormData = isFormDataBody(options.body)
+  const headers = {
+    'X-Club-Request': '1',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+    ...optionHeaders,
+  }
 
   const response = await fetch(`${baseUrl}${path}`, {
     credentials: 'include',
-    ...options,
+    ...rest,
     headers,
   })
 
@@ -118,11 +130,11 @@ const apiClient = {
   buildQueryString,
   get: (path, options) => request(path, { ...options, method: 'GET' }),
   post: (path, body, options) =>
-    request(path, { ...options, method: 'POST', body: body instanceof FormData ? body : JSON.stringify(body) }),
+    request(path, { ...options, method: 'POST', body: serializeBody(body) }),
   put: (path, body, options) =>
-    request(path, { ...options, method: 'PUT', body: body instanceof FormData ? body : JSON.stringify(body) }),
+    request(path, { ...options, method: 'PUT', body: serializeBody(body) }),
   patch: (path, body, options) =>
-    request(path, { ...options, method: 'PATCH', body: body instanceof FormData ? body : JSON.stringify(body) }),
+    request(path, { ...options, method: 'PATCH', body: serializeBody(body) }),
   delete: (path, options) => request(path, { ...options, method: 'DELETE' }),
   upload: (path, formData, options) =>
     request(path, { ...options, method: 'POST', body: formData }),
