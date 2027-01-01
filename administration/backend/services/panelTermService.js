@@ -60,13 +60,22 @@ export async function createPanelTerm(payload) {
  */
 export async function updatePanelTerm(id, payload) {
   // Ensure the term exists
-  await getPanelTermById(id)
+  const term = await getPanelTermById(id)
 
   const validation = validateUpdate(payload)
   if (!validation.valid) {
     const err = new Error('Validation failed.')
     err.status = 422
     err.details = validation.errors
+    throw err
+  }
+
+  const startDate = payload.start_date ?? term.start_date
+  const endDate = payload.end_date ?? term.end_date
+  if (endDate <= startDate) {
+    const err = new Error('Validation failed.')
+    err.status = 422
+    err.details = ['end_date must be after start_date.']
     throw err
   }
 
