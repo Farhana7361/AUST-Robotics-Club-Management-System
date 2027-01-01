@@ -1,3 +1,5 @@
+import { isValidCalendarDate as isValidDate } from '../../../shared-features/backend/utils/validation.js'
+
 const ALLOWED_STATUSES = ['PLANNED', 'ACTIVE', 'ARCHIVED']
 
 /**
@@ -89,12 +91,4 @@ export function validateUpdate(body) {
   }
 
   return errors.length === 0 ? { valid: true, errors: [] } : { valid: false, errors }
-}
-
-// ── helpers ──────────────────────────────────────────────────────────────────
-
-function isValidDate(value) {
-  if (typeof value !== 'string') return false
-  const d = new Date(value)
-  return !isNaN(d.getTime()) && /^\d{4}-\d{2}-\d{2}$/.test(value)
 }

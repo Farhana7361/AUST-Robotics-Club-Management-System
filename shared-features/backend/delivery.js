@@ -1,3 +1,4 @@
+import { template } from './templates.js'
 import { randomUUID } from 'node:crypto'
 import { mkdir, writeFile } from 'node:fs/promises'
 import path from 'node:path'
@@ -45,6 +46,7 @@ export const download = wrap(async (req, res, next) => {
     })
 })
 export async function document(c, module, entity, source, number, name, details) {
+  const { document_template_id, configuration } = await template(c, module, 'certificate')
   const pdf = new PDFDocument({ layout: 'landscape', size: 'A4' })
   const buffers = []
   const data = new Promise((resolve, reject) => {
@@ -54,12 +56,16 @@ export async function document(c, module, entity, source, number, name, details)
   })
   pdf.rect(30, 30, 782, 535).lineWidth(3).stroke('#006838')
   if (process.env.CERT_FONT) pdf.font(process.env.CERT_FONT)
-  const line = (text, size, y) => pdf.fontSize(size).text(text, 65, y, { width: 712, align: 'center' })
+  const line = (text, size, y) => {
+    const height = y === 348 ? 138 : 64
+    while (size > 8 && pdf.fontSize(size).heightOfString(text, { width: 712 }) > height) size--
+    pdf.fontSize(size).text(text, 65, y, { width: 712, height, align: 'center', ellipsis: true })
+  }
   pdf.fillColor('#006838')
-  line('AUST ROBOTICS CLUB', 21, 87)
-  line('Certificate of Recognition', 36, 147)
+  line(configuration.heading, 21, 87)
+  line(configuration.title, 36, 147)
   pdf.fillColor('#15281f')
-  line('Presented to', 15, 220)
+  line(configuration.intro, 15, 220)
   line(name, name.length > 45 ? 18 : 30, 254)
   line(details.filter(Boolean).join('  /  '), 16, 348)
   line(number, 12, 501)
@@ -68,25 +74,36 @@ export async function document(c, module, entity, source, number, name, details)
   return (
     await one(
       c,
-      "insert into infra_generated_documents(file_id,source_module,source_entity_type,source_entity_id,document_type) values($1,$2,$3,$4,'CERTIFICATE') returning generated_document_id",
+      "insert into infra_generated_documents(file_id,source_module,source_entity_type,source_entity_id,document_type,document_template_id) values($1,$2,$3,$4,'CERTIFICATE',$5) returning generated_document_id",
       file,
       module,
       entity,
       source,
+      document_template_id,
     )
   ).generated_document_id
 }
 export async function queue(c, module, entity, source, email, subject, text) {
+  const t = await template(c, module, entity)
+  const link =
+    env.clientUrl + (module === 'EVENT' ? '/portal' : entity === 'signup' ? '/login' : '/dashboard')
+  const rendered = t.body_text.replace(/{{(message|link)}}/g, (_, field) =>
+    field === 'link' ? link : text,
+  )
   return (
     await one(
       c,
-      `insert into infra_email_messages(source_module,source_entity_type,source_entity_id,to_email,subject,body_text) values($1,$2,$3,$4,$5,$6) returning message_id`,
+      `insert into infra_email_messages(source_module,source_entity_type,source_entity_id,to_email,subject,body_text,template_id,queued_at) values($1,$2,$3,$4,$5,$6,$7,now()) returning message_id`,
       module,
       entity,
       source,
       email,
-      subject,
-      text + '\n\n' + env.clientUrl + (module === 'EVENT' ? '/portal' : '/dashboard'),
+      t.subject_template
+        .replace('{{subject}}', () => subject)
+        .replace(/[\r\n]/g, ' ')
+        .slice(0, 500),
+      rendered,
+      t.template_id,
     )
   ).message_id
 }
@@ -131,7 +148,7 @@ export async function deliver(sender = transport) {
     )
     const next = error && msg.attempts < 2 ? 'QUEUED' : status
     await c.query(
-      "update infra_email_messages set status=$2,last_error=$3,sent_at=case when $2::varchar='SENT' then now() end,failed_at=case when $2::varchar='FAILED' then now() end where message_id=$1",
+      "update infra_email_messages set status=$2,last_error=$3,body_text=case when source_entity_type='signup' and $2::varchar<>'QUEUED' then '[verification code removed]' else body_text end,sent_at=case when $2::varchar='SENT' then now() end,failed_at=case when $2::varchar='FAILED' then now() end where message_id=$1",
       [msg.message_id, next, error],
     )
     return true

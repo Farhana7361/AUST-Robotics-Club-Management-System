@@ -29,7 +29,16 @@ export function AuthProvider({ children }) {
     set(null)
   }
   return (
-    <AuthContext.Provider value={{ user, initializing, isAuthenticated: !!user, login, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        initializing,
+        isAuthenticated: !!user,
+        login,
+        logout,
+        updateName: (fullName) => set((current) => (current ? { ...current, fullName } : current)),
+      }}
+    >
       {children}
     </AuthContext.Provider>
   )
