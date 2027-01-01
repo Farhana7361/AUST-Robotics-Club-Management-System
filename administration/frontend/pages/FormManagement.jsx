@@ -27,7 +27,7 @@ function Settings({ f = {}, run }) {
       <Field
         name="status"
         label="Status"
-        choices={['DRAFT', 'PUBLISHED', 'CLOSED']}
+        choices={['DRAFT', 'PUBLISHED', 'CLOSED', 'ARCHIVED']}
         value={f.status || 'DRAFT'}
       />
       <Field name="opening_time" label="Opens" type="datetime-local" value={f.opening_time} />
@@ -74,7 +74,8 @@ function Builder({ x = {}, save }) {
     </Edit>
   )
 }
-function Question({ x }) {
+function Question({ x, answer }) {
+  const prior = answer?.value_json ?? answer?.value_text
   const choices = x.options.map((o) => o.option_value),
     name = 'f' + x.field_id,
     t = x.field_type
@@ -87,7 +88,14 @@ function Question({ x }) {
         </legend>
         {choices.map((v) => (
           <label className="mr-4" key={v}>
-            <input type={t.toLowerCase()} name={name} value={v} data-multi="yes" /> {v}
+            <input
+              type={t.toLowerCase()}
+              name={name}
+              defaultChecked={Array.isArray(prior) ? prior.includes(v) : prior === v}
+              value={v}
+              data-multi="yes"
+            />{' '}
+            {v}
           </label>
         ))}
       </fieldset>
@@ -96,7 +104,8 @@ function Question({ x }) {
     return (
       <label>
         {x.label}
-        <input required={x.required_flag} type="file" name={name} />
+        {answer?.file_id && <FileLink id={answer.file_id}>Saved attachment</FileLink>}
+        <input required={x.required_flag && !answer?.file_id} type="file" name={name} />
       </label>
     )
   return (
@@ -107,7 +116,7 @@ function Question({ x }) {
       choices={t === 'MULTI' ? choices : t === 'SELECT' ? ['', ...choices] : undefined}
       multiple={t === 'MULTI'}
       required={x.required_flag}
-      value={t === 'MULTI' ? [] : ''}
+      value={prior ?? (t === 'MULTI' ? [] : '')}
     />
   )
 }
@@ -124,6 +133,14 @@ export default function FormManagement() {
           )}
           {!forms.length && <p>No open forms.</p>}
           {forms.map((f) => {
+            const draft = applications.find(
+              (a) =>
+                a.form_id === f.form_id && a.status === 'DRAFT' && a.applicant_user_id === user.user_id,
+            )
+            const previous = (x) =>
+              draft?.answers?.find(
+                (a) => a.field_id === x.field_id && a.field_type_snapshot === x.field_type,
+              )
             const fields = f.fields.filter((x) => x.status === 'ACTIVE'),
               url = path + '/' + f.form_id
             return (
@@ -137,6 +154,18 @@ export default function FormManagement() {
                     <details>
                       <summary>Settings & publishing</summary>
                       <Settings f={f} run={run} />
+                      {f.status !== 'ARCHIVED' && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() =>
+                            window.confirm('Archive this form and retain submissions?') &&
+                            run(url + '/remove')
+                          }
+                        >
+                          Archive form
+                        </Button>
+                      )}
                     </details>
                     {f.fields.map((x) => (
                       <details key={x.field_id}>
@@ -144,6 +173,16 @@ export default function FormManagement() {
                           {x.sort_order} · {x.label} · {x.status}
                         </summary>
                         <Builder x={x} save={(v) => run(url + '/fields', v)} />
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() =>
+                            window.confirm('Remove this question and keep historical answers?') &&
+                            run(url + '/remove', { field_id: x.field_id })
+                          }
+                        >
+                          Remove question
+                        </Button>
                       </details>
                     ))}
                     <details>
@@ -153,12 +192,13 @@ export default function FormManagement() {
                   </>
                 )}
                 <details>
-                  <summary>{f.available ? 'Apply' : 'Preview'}</summary>
+                  <summary>{f.available ? (draft ? 'Continue draft' : 'Apply') : 'Preview'}</summary>
                   <fieldset disabled={!f.available}>
                     <Edit
-                      clear
+                      key={draft?.updated_at || 'new'}
                       label="Submit application"
-                      submit={(v, d) =>
+                      draftButton
+                      submit={(v, d, intent) =>
                         run(url + '/apply', async () => {
                           const answers = {}
                           for (const x of fields) {
@@ -168,18 +208,23 @@ export default function FormManagement() {
                               t === 'FILE'
                                 ? v[k].size
                                   ? await upload(v[k])
-                                  : null
+                                  : (previous(x)?.file_id ?? null)
                                 : ['MULTI', 'CHECKBOX'].includes(t)
                                   ? d.getAll(k)
                                   : v[k]
                           }
-                          return { name: v.name, answers }
+                          return { name: v.name, answers, draft: intent === 'draft' }
                         })
                       }
                     >
-                      <Field label="Full name" required name="name" />
+                      <Field
+                        label="Full name"
+                        value={draft?.applicant_name_snapshot}
+                        required
+                        name="name"
+                      />
                       {fields.map((x) => (
-                        <Question key={x.field_id} x={x} />
+                        <Question key={x.field_id} x={x} answer={previous(x)} />
                       ))}
                     </Edit>
                   </fieldset>
@@ -213,7 +258,7 @@ export default function FormManagement() {
                       {r.selection_status} · {r.remarks}
                     </p>
                   ))}
-                  {user.admin && x.status !== 'WITHDRAWN' && (
+                  {user.admin && !['WITHDRAWN', 'DRAFT'].includes(x.status) && (
                     <Edit label="Record decision" submit={(v) => run(url, v)}>
                       <Field
                         label="Decision"

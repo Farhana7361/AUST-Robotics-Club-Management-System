@@ -10,6 +10,8 @@ import registrationFormService from '../services/registrationFormService.js'
 
 function Registration() {
   const { eventId } = useParams()
+  const [draft, setDraft] = useState({}),
+    [saved, say] = useState(false)
   const [choices, options] = useState([]),
     [segments, pick] = useState([])
   const [event, setEvent] = useState(null)
@@ -27,7 +29,10 @@ function Registration() {
       try {
         const data = await registrationFormService.getPublicForm(eventId)
         const list = await api.get('/journey/' + eventId + '/choices')
+        const existing = await api.get('/journey/' + eventId + '/draft')
         if (active) {
+          setDraft(existing)
+          pick((existing.segments || []).filter((i) => list.some((x) => x.segment_id === i)))
           options(list)
           setEvent(data.event)
           setFields(data.fields || [])
@@ -48,6 +53,10 @@ function Registration() {
     setSubmitting(true)
     try {
       const result = await registrationFormService.submitRegistration(eventId, { ...payload, segments })
+      if (payload.draft) {
+        say(true)
+        return
+      }
       setConfirmation(result)
     } finally {
       setSubmitting(false)
@@ -144,6 +153,7 @@ function Registration() {
               <label className="mr-5" key={x.segment_id}>
                 <input
                   type="checkbox"
+                  checked={segments.includes(x.segment_id)}
                   onChange={(e) =>
                     pick(
                       e.target.checked
@@ -156,7 +166,13 @@ function Registration() {
               </label>
             ))}
           </div>
-          <DynamicRegistrationForm fields={fields} onSubmit={handleSubmit} submitting={submitting} />
+          {saved && <p role="status">Draft saved. Resume from My events.</p>}
+          <DynamicRegistrationForm
+            draft={draft}
+            fields={fields}
+            onSubmit={handleSubmit}
+            submitting={submitting}
+          />
         </>
       )}
     </section>

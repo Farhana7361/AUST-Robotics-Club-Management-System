@@ -40,7 +40,10 @@ export default function BulkEmail() {
             {campaigns.map((x) => (
               <details key={x.email_campaign_id}>
                 <summary>
-                  {x.campaign_name} · {x.status}
+                  {x.campaign_name} · {x.status} ·{' '}
+                  {x.recipients?.filter((r) => r.status === 'SENT').length || 0} sent ·{' '}
+                  {x.recipients?.filter((r) => r.status === 'FAILED').length || 0} failed ·{' '}
+                  {x.recipients?.length || 0} total
                 </summary>
                 {x.recipients?.map((r) => (
                   <p key={r.email}>

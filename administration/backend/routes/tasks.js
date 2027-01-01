@@ -21,7 +21,9 @@ async function access(c, u, t) {
     t.task_id,
   )
   const own = assignments.filter(
-    (x) => mine.some((a) => a.panel_membership_id === x.panel_membership_id) && x.status !== 'REMOVED',
+    (x) =>
+      mine.some((a) => a.panel_membership_id === x.panel_membership_id) &&
+      !['REMOVED', 'ARCHIVED'].includes(x.status),
   )
   return { leader, assignments, own }
 }
@@ -52,7 +54,14 @@ router.get(
           a.task_assignee_id,
         )
       }
-      tasks.push({ ...t, history, comments, assignments, leader })
+      tasks.push({
+        ...t,
+        archived: assignments.some((a) => a.status === 'ARCHIVED'),
+        history,
+        comments,
+        assignments,
+        leader,
+      })
     }
     return { leaders: leaders.map((a) => ({ ...a, targets: all.filter((t) => eligible(a, t)) })), tasks }
   }),
@@ -105,8 +114,29 @@ router.post(
   '/tasks/:t/:op',
   run(async (c, u, b, { t, op }) => {
     const task = await one(c, 'select * from adm_tasks where task_id=$1 for update', id(t))
-    const { leader, own } = await access(c, u, task)
+    const { leader, own, assignments } = await access(c, u, task)
     check(leader || own.length, 'Not assigned', 403)
+    const archived = assignments.some((a) => a.status === 'ARCHIVED')
+    if (op === 'archive' || op === 'restore') {
+      check(leader, 'Leaders only', 403)
+      check(archived === (op === 'restore'), 'Invalid archive action', 409)
+      if (archived)
+        await c.query(
+          "update adm_task_assignees a set status=coalesce((select s.status from adm_task_submissions s where s.task_assignee_id=a.task_assignee_id order by version_no desc limit 1),'ASSIGNED') where task_id=$1 and status='ARCHIVED'",
+          [t],
+        )
+      else
+        await c.query(
+          "update adm_task_assignees set status='ARCHIVED' where task_id=$1 and status<>'REMOVED'",
+          [t],
+        )
+      await c.query(
+        "insert into infra_audit_logs(actor_user_id,module_name,entity_type,entity_id,action) values($1,'ADMINISTRATION','task',$2,$3)",
+        [u.user_id, t, op],
+      )
+      return
+    }
+    check(!archived, 'Restore task first', 409)
     if (op === 'comment') {
       if (b.parent)
         await one(

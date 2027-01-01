@@ -75,7 +75,12 @@ test(
         answers: { campus: 'AUST' },
       }
       await person(e + 'registrations', { ...body, answers: {} }, 400)
+      await person(e + 'registrations', { ...body, segments: [], draft: true })
+      assert.equal((await person(j + 'draft')).answers.campus, 'AUST')
+      assert.deepEqual(await other(j + 'draft'), {})
+      assert.equal((await admin(j + 'control')).people.length, 0)
       const { registration } = await person(e + 'registrations', body)
+      assert.deepEqual(await person(j + 'draft'), {})
       await other(e + 'registrations', body, 409)
       const r = registration.registration_id
       await admin(j + 'registration/' + r, { status: 'APPROVED' })
@@ -104,7 +109,7 @@ test(
       assert.equal((await person('journey/portal')).registrations[0].segments[0].score, null)
       await admin(path, { status: 'PUBLISHED', score: 95, position_rank: 1, reason: 'Final' })
       assert.equal((await admin(j + 'control')).entries[0].history.length, 2)
-      await admin(j + 'registration/' + r, { status: 'COMPLETED' })
+      await pool.query("update evt_events set status='COMPLETED' where event_id=$1", [event.event_id])
       await certificates()
       await certificates()
       await admin(e + 'certificates')
@@ -114,7 +119,44 @@ test(
       const file = 'files/' + docs[0].file_id
       assert.equal((await person(file)).subarray(0, 4).toString(), '%PDF')
       await other(file, undefined, 403)
+      const winner = docs.find((d) => d.eligibility_type === 'WINNER')
+      await admin(path, { status: 'WITHDRAWN', reason: 'Scoring issue' })
+      await person('files/' + winner.file_id, undefined, 403)
+      assert.equal((await admin(j + 'control')).entries[0].history.length, 3)
     })
+
+    await t.test(
+      'multiple segments, draft capacity, revoked passes and repeatable services',
+      async () => {
+        const { event } = await admin('events', { name: 'Multi-day expo', status: 'PUBLISHED' })
+        const base = 'journey/' + event.event_id + '/',
+          api = 'events/' + event.event_id + '/'
+        const segments = []
+        for (const name of ['Hardware', 'Software'])
+          segments.push((await admin(base + 'segments', { name, active: true, capacity: 1 })).segment_id)
+        const registration = { participant: { full_name: 'Student' }, segments }
+        await person(api + 'registrations', { ...registration, draft: true })
+        const r = (await other(api + 'registrations', registration)).registration.registration_id
+        await person(api + 'registrations', registration, 409)
+        await admin(base + 'registration/' + r, { status: 'APPROVED' })
+        await admin(base + 'services', { name: 'Water', multi: true })
+        const service = (await admin(base + 'station')).services[0].event_service_id
+        const pass = (await other('journey/portal')).registrations.find((x) => x.registration_id === r)
+        assert.equal(pass.segments.length, 2)
+        const scan = { token: pass.token, service }
+        await staff(base + 'scan', scan, 403)
+        await admin(base + 'scan', scan)
+        await admin(base + 'scan', scan)
+        await admin(base + 'qr/' + r, { revoke: true })
+        await admin(base + 'scan', scan, 409)
+        await admin(base + 'qr/' + r, { expires: '2020-01-01' })
+        await admin(base + 'scan', scan, 404)
+        const expired = (
+          await pool.query('select token from evt_qr_codes where registration_id=$1', [r])
+        ).rows[0].token
+        await admin(base + 'scan', { token: expired, service }, 409)
+      },
+    )
     await t.test('applications, review history and recipient queue', async () => {
       const { form_id } = await admin(a + 'forms', {
         form_name: 'Join',
@@ -130,13 +172,22 @@ test(
         required_flag: true,
       })
       const fields = (await person(a + 'forms')).forms[0].fields
+      const initial = await person(f + '/apply', { draft: true, answers: {} })
+      assert.equal((await admin(a + 'forms')).applications.length, 0)
+      assert.equal((await person(a + 'forms')).applications[0].status, 'DRAFT')
+      await admin(a + 'applications/' + initial.submission_id, { status: 'REVIEWED' }, 400)
+      await person(f + '/apply', { name: 'Incomplete' }, 400)
       const { submission_id } = await person(f + '/apply', {
         name: 'Participant',
         answers: { [fields[0].field_id]: ['AI', 'Electronics'] },
       })
+      assert.equal(initial.submission_id, submission_id)
+      await admin(f + '/remove', { field_id: fields[0].field_id })
+      assert.equal((await person(a + 'forms')).applications[0].answers[0].value_json.length, 2)
+      assert.equal((await person(a + 'forms')).forms[0].fields.length, 0)
       await other(a + 'applications/' + submission_id, { status: 'SELECTED' }, 403)
       await admin(a + 'applications/' + submission_id, { status: 'SELECTED' })
-      assert.equal((await person(a + 'forms')).applications[0].timeline.length, 2)
+      assert.equal((await person(a + 'forms')).applications[0].timeline.length, 3)
       await admin(a + 'campaigns', {
         form: form_id,
         group: 'SELECTED',
@@ -200,6 +251,11 @@ test(
       const task = (await person(a + 'tasks')).tasks[0]
       assert.equal(task.assignments[0].versions.length, 2)
       assert.equal(task.history.length, 3)
+      await person(path + 'archive', {}, 403)
+      await staff(path + 'archive', {})
+      assert.equal((await person(a + 'tasks')).tasks.length, 0)
+      await staff(path + 'restore', {})
+      assert.equal((await person(a + 'tasks')).tasks[0].assignments[0].versions.length, 2)
       await pool.query("update adm_panel_terms set status='ARCHIVED'")
       await dispatch()
       await dispatch()
