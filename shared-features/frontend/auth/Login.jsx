@@ -26,6 +26,9 @@ function FieldError({ id, children }) {
 }
 
 function Login() {
+  const [verify, ask] = useState(false),
+    [code, setCode] = useState('')
+  const [signup, toggle] = useState(false)
   const { login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
@@ -60,10 +63,23 @@ function Login() {
 
     setSubmitting(true)
     try {
-      await login({ email: email.trim().toLowerCase(), password })
+      const result = await login({
+        signup,
+        code: signup ? code : undefined,
+        email: email.trim().toLowerCase(),
+        password,
+      })
+      if (result.verification) {
+        ask(true)
+        return
+      }
       navigate(redirectTo, { replace: true })
-    } catch {
-      setFormError('Unable to sign in right now. Please try again.')
+    } catch (e) {
+      try {
+        setFormError(JSON.parse(e.message).error)
+      } catch {
+        setFormError(e.message)
+      }
     } finally {
       setSubmitting(false)
     }
@@ -81,9 +97,7 @@ function Login() {
 
         <div className="relative z-10 max-w-[30rem]">
           <Logo size="lg" subtitle="Management System" />
-          <h1 className="mb-4 mt-6 text-4xl xl:text-[2.75rem]">
-            Secure access to club operations.
-          </h1>
+          <h1 className="mb-4 mt-6 text-4xl xl:text-[2.75rem]">Secure access to club operations.</h1>
           <p className="text-[1.0625rem] text-muted">
             One platform coordinating AUSTRC event delivery and executive administration.
           </p>
@@ -109,7 +123,7 @@ function Login() {
           <span className="font-mono text-xs uppercase tracking-[0.16em] text-brand-400">
             AUSTRC Management System
           </span>
-          <h2 className="mb-2 mt-4 text-3xl">Sign in</h2>
+          <h2 className="mb-2 mt-4 text-3xl">{signup ? 'Create an account' : 'Sign in'}</h2>
           <p className="mb-8 text-muted">Enter your credentials to access the platform.</p>
 
           <form className="flex flex-col gap-5" onSubmit={handleSubmit} noValidate>
@@ -171,19 +185,31 @@ function Login() {
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              {errors.password && (
-                <FieldError id="login-password-error">{errors.password}</FieldError>
-              )}
+              {errors.password && <FieldError id="login-password-error">{errors.password}</FieldError>}
             </div>
 
+            {signup && verify && (
+              <label>
+                Enter the six-digit code sent by email. Leave blank to resend after a minute.
+                <input
+                  className="mt-2 w-full rounded-sm border border-edge bg-surface-1 p-3"
+                  value={code}
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  onChange={(e) => setCode(e.target.value.trim())}
+                />
+              </label>
+            )}
             <Button type="submit" size="lg" block loading={submitting}>
-              {submitting ? 'Signing in' : 'Sign in'}
+              {submitting ? 'Please wait' : signup ? 'Create account' : 'Sign in'}
             </Button>
           </form>
 
           <p className="mt-6 rounded-sm border border-dashed border-edge bg-surface-1 px-4 py-3 text-xs leading-relaxed text-subtle">
-            Demonstration access only — credentials are not yet verified against the AUSTRC user
-            directory. Backend authentication is pending implementation.
+            <button className="text-brand-300" onClick={() => toggle(!signup)}>
+              {signup ? 'Already registered? Sign in' : 'New participant? Create an account'}
+            </button>
+            {signup && <span> · Use at least 12 characters.</span>}
           </p>
 
           <Link
