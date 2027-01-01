@@ -32,3 +32,19 @@ All 21 packages have code paths mapped in INTEGRATION.md. Further release checks
 ## Test evidence
 
 Production build, lint and six Node test results passed on an isolated local PostgreSQL database using the repository schema. The six results include the parent suite and five workflow subtests. A Chromium session also saved, refreshed, resumed and submitted both types of draft. No real recipients were contacted. The tests did not operate a physical camera or verify a production deployment.
+
+## Original contributor history
+
+The history merges preserve the original author names, dates and commit IDs for reused work. Only the portions identified below are credited as integrated. The merge results retain the application files from cfe9219. Earlier snapshots include experiments that were replaced during integration.
+
+### rohan9932 — Shared button layout
+
+The inline flex layout and spacing in shared-features/frontend/components/Button.jsx appear in 82dfaf3 (#7, also present in #12) and 43972b6 (#9). Rohan Rahim submitted the earlier matching change. The integrated task workflow is separate. [Original commit](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/82dfaf3116e5a1f61e16d3850e065a30686bfa04)
+
+### aurnabsleeps — Event management
+
+The registration form builder, options, validation and answer snapshots come from #9. Event editing, sessions, staffing and attendance draw on #10. Certificate eligibility and record management draw on #11. The integrated routes add authorization and participant ownership. [Original commit](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/d425b545894f172aace1083a65dba0e4dcc3674f)
+
+### Farhana7361 — Panel administration and validation
+
+Panel terms, positions, teams, memberships, member history and certificate records draw on #2. The calendar and partial update checks, membership validation, key validation and regression tests draw on acaf729 in #16. The integrated authentication and routing remain in place. [Original commit](https://github.com/webdevaustrc-2025/AUST-Robotics-Club-Management-System/commit/acaf7297f86d746834c9a40d6b2cbe00df09c0a7)
